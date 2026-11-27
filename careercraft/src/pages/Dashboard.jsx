@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { getProfile } from "../services/profileService";
+import { careerSkills, careerMatchers } from "../data/careersData";
 import "./Dashboard.css";
 
 const ACTIVITY_STORAGE_KEY = "careerCraftRecentActivity";
@@ -17,41 +18,6 @@ const emptyProfile = {
   bio: "",
 };
 
-const careerSkills = {
-  frontend: {
-    title: "Frontend Developer",
-    skills: ["HTML", "CSS", "JavaScript", "React", "Git and GitHub"],
-  },
-  backend: {
-    title: "Backend Developer",
-    skills: ["JavaScript", "Node.js", "Express", "PostgreSQL", "REST APIs"],
-  },
-  uiux: {
-    title: "UI/UX Designer",
-    skills: ["Figma", "Wireframing", "Prototyping", "Typography", "User Research"],
-  },
-  graphic: {
-    title: "Graphic Designer",
-    skills: ["Typography", "Color Theory", "Layout Design", "Branding", "Visual Communication"],
-  },
-  marketing: {
-    title: "Digital Marketer",
-    skills: ["SEO", "Content Marketing", "Social Media Marketing", "Analytics", "Campaign Planning"],
-  },
-  business: {
-    title: "Business Analyst",
-    skills: ["Analytical Thinking", "Communication", "Excel", "Requirements Gathering", "Data Interpretation"],
-  },
-  education: {
-    title: "Teacher",
-    skills: ["Communication", "Lesson Planning", "Classroom Management", "Subject Knowledge", "Assessment", "Teaching Methods", "Student Engagement", "Learning Materials"],
-  },
-  technicalTraining: {
-    title: "Technical Trainer",
-    skills: ["Technical Knowledge", "Presentation", "Communication", "Instructional Design", "Problem Solving"],
-  },
-};
-
 function normalizeText(value) {
   return String(value || "")
     .trim()
@@ -64,17 +30,6 @@ function getCareerKey(careerGoal) {
   const goal = normalizeText(careerGoal);
 
   if (!goal) return null;
-
-  const careerMatchers = [
-    { key: "frontend", terms: ["frontend", "front end", "react", "html", "css developer", "web developer", "web development"] },
-    { key: "backend", terms: ["backend", "back end", "node js", "express js", "api developer", "server side developer"] },
-    { key: "uiux", terms: ["ui ux", "ui designer", "ux designer", "user experience", "user interface designer", "product designer"] },
-    { key: "graphic", terms: ["graphic designer", "graphic design", "visual designer"] },
-    { key: "marketing", terms: ["digital marketer", "digital marketing", "seo specialist", "seo analyst", "content marketer", "social media marketer"] },
-    { key: "business", terms: ["business analyst", "business analysis"] },
-    { key: "education", terms: ["teacher", "educator", "school teacher"] },
-    { key: "technicalTraining", terms: ["technical trainer", "technical training", "it trainer", "software trainer"] },
-  ];
 
   for (const career of careerMatchers) {
     if (career.terms.some((term) => goal === term || goal.includes(term))) {
@@ -105,23 +60,43 @@ function readSavedSkills(careerKey) {
   }
 }
 
-function getRoadmapProgressKey(title, company) {
+function getRoadmapProgressKey(title, company, userId) {
   const role = title || "general";
   const organization = company || "any-company";
-
-  return `careerCraftRoadmapProgress_${[role, organization]
+  const baseSlug = [role, organization]
     .join("_")
     .toLowerCase()
-    .replace(/[^a-z0-9_-]+/g, "-")}`;
+    .replace(/[^a-z0-9_-]+/g, "-");
+
+  return userId
+    ? `careerCraftRoadmapProgress_user_${userId}_${baseSlug}`
+    : `careerCraftRoadmapProgress_${baseSlug}`;
 }
 
-function readCompletedRoadmapSkills(title, company) {
+function readCompletedRoadmapSkills(title, company, userId) {
   try {
-    const saved = JSON.parse(
-      localStorage.getItem(getRoadmapProgressKey(title, company)) || "[]"
-    );
+    const role = title || "general";
+    const organization = company || "any-company";
+    const baseSlug = [role, organization]
+      .join("_")
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, "-");
 
-    return Array.isArray(saved) ? saved : [];
+    const userKey = userId
+      ? `careerCraftRoadmapProgress_user_${userId}_${baseSlug}`
+      : null;
+    const legacyKey = `careerCraftRoadmapProgress_${baseSlug}`;
+
+    let saved = null;
+    if (userKey) {
+      saved = localStorage.getItem(userKey);
+    }
+    if (!saved) {
+      saved = localStorage.getItem(legacyKey);
+    }
+
+    const parsed = JSON.parse(saved || "[]");
+    return Array.isArray(parsed) ? parsed : [];
   } catch {
     return [];
   }
@@ -166,6 +141,53 @@ function readCareerActivities() {
   } catch {
     return [];
   }
+}
+
+function formatRelativeTime(timestamp) {
+  if (!timestamp) return "Date unavailable";
+
+  const date = new Date(timestamp);
+  const time = date.getTime();
+  if (Number.isNaN(time)) return "Date unavailable";
+
+  const now = Date.now();
+  const diffInSeconds = Math.floor((now - time) / 1000);
+
+  if (diffInSeconds < 60) {
+    return "Just now";
+  }
+
+  const diffInMinutes = Math.floor(diffInSeconds / 60);
+  if (diffInMinutes < 60) {
+    return diffInMinutes === 1 ? "1 minute ago" : `${diffInMinutes} minutes ago`;
+  }
+
+  const diffInHours = Math.floor(diffInMinutes / 60);
+  if (diffInHours < 24) {
+    return diffInHours === 1 ? "1 hour ago" : `${diffInHours} hours ago`;
+  }
+
+  const diffInDays = Math.floor(diffInHours / 24);
+  if (diffInDays === 1) {
+    return "Yesterday";
+  }
+  if (diffInDays < 7) {
+    return `${diffInDays} days ago`;
+  }
+
+  const diffInWeeks = Math.floor(diffInDays / 7);
+  if (diffInWeeks < 4) {
+    return diffInWeeks === 1 ? "1 week ago" : `${diffInWeeks} weeks ago`;
+  }
+
+  return date.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    year:
+      date.getFullYear() !== new Date().getFullYear()
+        ? "numeric"
+        : undefined,
+  });
 }
 
 function getActivityDescription(activity) {
@@ -340,7 +362,7 @@ function Dashboard() {
   const roadmapCompany = latestRoadmap?.company || "";
 
   const completedRoadmapSkills = latestRoadmap
-    ? readCompletedRoadmapSkills(roadmapTitle, roadmapCompany)
+    ? readCompletedRoadmapSkills(roadmapTitle, roadmapCompany, user?.id)
     : [];
 
   const roadmapTotal =
@@ -461,37 +483,34 @@ function Dashboard() {
             </div>
 
             <div className="dashboard-hero-visual">
-              <div className="dashboard-visual-orbit dashboard-orbit-one" />
-              <div className="dashboard-visual-orbit dashboard-orbit-two" />
-
               <div className="dashboard-career-preview">
                 <div className="dashboard-preview-top">
                   <span className="dashboard-preview-icon">✦</span>
                   <span className="dashboard-preview-status">
-                    YOUR CAREER OVERVIEW
+                    CAREER SNAPSHOT
                   </span>
                 </div>
 
                 <span className="dashboard-preview-label">
-                  CURRENT CAREER GOAL
+                  TARGET ROLE
                 </span>
 
                 <h2>
                   {loading
                     ? "Loading..."
-                    : profile.career_goal || "Choose your direction"}
+                    : profile.career_goal || "Set Career Goal"}
                 </h2>
 
                 <p>
                   {profile.experience_level
-                    ? `${profile.experience_level} level`
-                    : "Your career journey starts here"}
+                    ? `${profile.experience_level} Level`
+                    : "Journey in progress"}
                 </p>
 
                 <div className="dashboard-preview-divider" />
 
                 <div className="dashboard-preview-progress-heading">
-                  <span>Profile completion</span>
+                  <span>Profile Readiness</span>
                   <strong>
                     {loading ? "—" : `${completionPercentage}%`}
                   </strong>
@@ -503,24 +522,10 @@ function Dashboard() {
                 />
 
                 <div className="dashboard-preview-footer">
-                  <span>✧</span>
-                  {completedFields} of {profileFields.length} profile details added
-                </div>
-              </div>
-
-              <div className="dashboard-floating-card dashboard-floating-top">
-                <span className="dashboard-floating-icon">✓</span>
-                <div>
-                  <strong>Clear next steps</strong>
-                  <span>Build your career plan</span>
-                </div>
-              </div>
-
-              <div className="dashboard-floating-card dashboard-floating-bottom">
-                <span className="dashboard-floating-icon">↗</span>
-                <div>
-                  <strong>Keep progressing</strong>
-                  <span>One skill at a time</span>
+                  <span>{completedFields} of {profileFields.length} details added</span>
+                  <Link to="/profile" className="dashboard-preview-link">
+                    Edit →
+                  </Link>
                 </div>
               </div>
             </div>
@@ -791,6 +796,22 @@ function Dashboard() {
                 <p>Keep your education, experience, location, and career goal updated.</p>
                 <span className="dashboard-tool-link">Update profile <span>→</span></span>
               </Link>
+
+              <Link to="/resume-analyzer" className="dashboard-tool-card">
+                <div className="dashboard-tool-icon resume-tool-icon">▥</div>
+                <span className="dashboard-tool-number">07</span>
+                <h3>Resume Analyzer</h3>
+                <p>Score your resume with AI and get keyword match recommendations.</p>
+                <span className="dashboard-tool-link">Analyze resume <span>→</span></span>
+              </Link>
+
+              <Link to="/interview-preparation" className="dashboard-tool-card">
+                <div className="dashboard-tool-icon interview-tool-icon">◉</div>
+                <span className="dashboard-tool-number">08</span>
+                <h3>Interview Preparation</h3>
+                <p>Practice AI questions tailored to your job role with instant feedback.</p>
+                <span className="dashboard-tool-link">Practice interview <span>→</span></span>
+              </Link>
             </div>
           </section>
 
@@ -889,11 +910,17 @@ function Dashboard() {
                           )}
                         </div>
 
-                        <time className="dashboard-activity-time">
-                          {activity.timestamp &&
-                          !Number.isNaN(Date.parse(activity.timestamp))
-                            ? new Date(activity.timestamp).toLocaleString()
-                            : "Date unavailable"}
+                        <time
+                          className="dashboard-activity-time"
+                          dateTime={activity.timestamp || undefined}
+                          title={
+                            activity.timestamp &&
+                            !Number.isNaN(Date.parse(activity.timestamp))
+                              ? new Date(activity.timestamp).toLocaleString()
+                              : undefined
+                          }
+                        >
+                          {formatRelativeTime(activity.timestamp)}
                         </time>
                       </div>
                     </article>

@@ -57,8 +57,8 @@ function Login() {
       // Update the authenticated user.
       setUser(response.data ?? null);
 
-      // Return the user to the requested page, or the homepage.
-      const destination = location.state?.from?.pathname || "/";
+      // Return the user to the requested page, or the dashboard.
+      const destination = location.state?.from?.pathname || "/dashboard";
       navigate(destination, { replace: true });
     } catch (err) {
       setError(

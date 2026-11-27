@@ -21,6 +21,7 @@ import CVGenerator from "./pages/CVGenerator";
 import JobApplicationTracker from "./pages/JobApplicationTracker";
 import ResumeAnalyzer from "./pages/ResumeAnalyzer";
 import InterviewPreparation from "./pages/InterviewPreparation";
+import NotFound from "./pages/NotFound";
 
 function App() {
   return (
@@ -60,6 +61,9 @@ function App() {
               />
             </Route>
           </Route>
+
+          {/* Catch-all 404 Route */}
+          <Route path="*" element={<NotFound />} />
 
         </Routes>
       </AuthProvider>

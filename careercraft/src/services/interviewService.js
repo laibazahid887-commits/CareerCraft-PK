@@ -1,7 +1,9 @@
 
 import axios from "axios";
 
-const API_URL = import.meta.env.VITE_API_URL;
+const API_URL = (
+  import.meta.env.VITE_API_URL || "http://localhost:4000/api"
+).replace(/\/+$/, "");
 
 const interviewAPI = axios.create({
   baseURL: `${API_URL}/interviews`,
@@ -88,6 +90,16 @@ export async function completeInterviewSession(sessionId) {
 export async function getInterviewProgress() {
   const response = await interviewAPI.get(
     "/progress",
+    getAuthConfig()
+  );
+
+  return response.data;
+}
+
+// 8. Delete interview session
+export async function deleteInterviewSession(sessionId) {
+  const response = await interviewAPI.delete(
+    `/sessions/${sessionId}`,
     getAuthConfig()
   );
 

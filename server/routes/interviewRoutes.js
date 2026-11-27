@@ -12,6 +12,7 @@ const {
   saveAnswer,
   completeSession,
   getProgress,
+  deleteSession,
 } = require("../controllers/interviewController");
 
 // All interview routes require authentication
@@ -26,6 +27,7 @@ router.get("/sessions", getSessions);
 router.get("/sessions/:id", getSessionById);
 router.post("/sessions/:id/answers", saveAnswer);
 router.patch("/sessions/:id/complete", completeSession);
+router.delete("/sessions/:id", deleteSession);
 
 // User progress
 router.get("/progress", getProgress);

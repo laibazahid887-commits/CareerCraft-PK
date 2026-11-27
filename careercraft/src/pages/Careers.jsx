@@ -1,83 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { careers, careerCategories as categories } from "../data/careersData";
 import "./Careers.css";
-
-const careers = [
-  {
-    id: 1,
-    title: "Frontend Developer",
-    category: "Technology",
-    description: "Build responsive websites and interactive user interfaces.",
-    skills: ["HTML & CSS", "JavaScript", "React"],
-    icon: "</>",
-    level: "Entry Level",
-  },
-  {
-    id: 2,
-    title: "Backend Developer",
-    category: "Technology",
-    description: "Develop server-side applications, APIs, and database systems.",
-    skills: ["Node.js", "Express", "SQL"],
-    icon: "{ }",
-    level: "Entry Level",
-  },
-  {
-    id: 3,
-    title: "UI/UX Designer",
-    category: "Design",
-    description: "Design accessible, intuitive, and user-friendly digital products.",
-    skills: ["Figma", "Wireframes", "Prototyping"],
-    icon: "✳",
-    level: "Entry Level",
-  },
-  {
-    id: 4,
-    title: "Graphic Designer",
-    category: "Design",
-    description: "Create visual content for brands, campaigns, and digital media.",
-    skills: ["Typography", "Canva", "Branding"],
-    icon: "◈",
-    level: "Entry Level",
-  },
-  {
-    id: 5,
-    title: "Digital Marketer",
-    category: "Business",
-    description: "Help businesses reach audiences through digital campaigns.",
-    skills: ["SEO", "Social Media", "Analytics"],
-    icon: "↗",
-    level: "Entry Level",
-  },
-  {
-    id: 6,
-    title: "Business Analyst",
-    category: "Business",
-    description: "Analyze business needs and turn data into useful insights.",
-    skills: ["Communication", "Excel", "Analysis"],
-    icon: "▤",
-    level: "Entry Level",
-  },
-  {
-    id: 7,
-    title: "Teacher",
-    category: "Education",
-    description: "Help learners understand concepts and develop new skills.",
-    skills: ["Communication", "Planning", "Teaching"],
-    icon: "✎",
-    level: "Entry Level",
-  },
-  {
-    id: 8,
-    title: "Technical Trainer",
-    category: "Education",
-    description: "Teach practical software, programming, or technical skills.",
-    skills: ["Presentation", "Technical Skills", "Mentoring"],
-    icon: "⌘",
-    level: "Entry Level",
-  },
-];
-
-const categories = ["All Careers", "Technology", "Design", "Business", "Education"];
 
 function Careers() {
     const navigate = useNavigate();
@@ -93,7 +17,8 @@ function Careers() {
       career.title,
       career.category,
       career.description,
-      ...career.skills,
+      ...(career.previewSkills || []),
+      ...(career.skills || []),
     ]
       .join(" ")
       .toLowerCase();
@@ -206,7 +131,7 @@ function Careers() {
                     </p>
 
                     <div className="career-skills">
-                      {career.skills.map((skill) => (
+                      {(career.previewSkills || career.skills).map((skill) => (
                         <span key={skill}>{skill}</span>
                       ))}
                     </div>

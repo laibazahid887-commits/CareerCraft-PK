@@ -37,11 +37,35 @@ const careerTools = [
   },
   {
     number: "05",
+    title: "Job Application Tracker",
+    description:
+      "Organize and manage your job applications, interview schedules, and notes all in one place.",
+    link: "/job-applications",
+    linkText: "Track applications",
+  },
+  {
+    number: "06",
     title: "CV Builder",
     description:
       "Create a clear, professional CV that presents your education, skills, and experience effectively.",
     link: "/cv-generator",
     linkText: "Build your CV",
+  },
+  {
+    number: "07",
+    title: "Resume Analyzer",
+    description:
+      "Upload your resume to check ATS keyword compatibility and get actionable improvements for target roles.",
+    link: "/resume-analyzer",
+    linkText: "Analyze resume",
+  },
+  {
+    number: "08",
+    title: "AI Interview Preparation",
+    description:
+      "Practice tailored interview questions with real-time AI scoring, feedback, and suggested answers.",
+    link: "/interview-preparation",
+    linkText: "Practice interview",
   },
 ];
 

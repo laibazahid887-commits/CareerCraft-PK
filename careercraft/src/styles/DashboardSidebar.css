@@ -8,12 +8,12 @@
   width: 270px;
   height: 100vh;
   min-height: 100vh;
-  padding: 28px 18px 20px;
+  padding: 26px 16px 20px;
   overflow-y: auto;
-  background: #102a43;
+  background: #0d233a;
   color: #ffffff;
   scrollbar-width: thin;
-  scrollbar-color: #486581 #102a43;
+  scrollbar-color: #243f57 #0d233a;
   z-index: 10;
 }
 
@@ -22,8 +22,8 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 0 10px 30px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 4px 10px 24px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
   flex-shrink: 0;
 }
 
@@ -31,30 +31,31 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 42px;
-  height: 42px;
+  width: 40px;
+  height: 40px;
   flex-shrink: 0;
-  border-radius: 12px;
+  border-radius: 11px;
   background: #00bfa6;
-  color: #102a43;
-  font-size: 22px;
-  font-weight: 800;
+  color: #0d233a;
+  font-size: 21px;
+  font-weight: 850;
+  box-shadow: 0 4px 12px rgba(0, 191, 166, 0.25);
 }
 
 .sidebar-brand h2 {
   margin: 0;
   color: #ffffff;
-  font-size: 19px;
+  font-size: 18px;
   font-weight: 800;
-  letter-spacing: -0.5px;
+  letter-spacing: -0.4px;
 }
 
 .sidebar-brand span {
   display: block;
-  margin-top: 2px;
-  color: #9bb6c9;
-  font-size: 11px;
-  font-weight: 600;
+  margin-top: 1px;
+  color: #79f2e0;
+  font-size: 10.5px;
+  font-weight: 700;
   letter-spacing: 1.5px;
 }
 
@@ -79,31 +80,32 @@
 .sidebar-link {
   display: flex;
   align-items: center;
-  gap: 13px;
-  min-height: 44px;
-  margin: 4px 0;
-  padding: 10px 12px;
+  gap: 12px;
+  min-height: 42px;
+  margin: 3px 0;
+  padding: 9px 12px;
   border-radius: 9px;
-  color: #d5e2ea;
+  color: #c9d8e4;
   font-size: 13px;
   font-weight: 500;
   text-decoration: none;
   transition:
-    background 0.2s ease,
-    color 0.2s ease,
-    transform 0.2s ease;
+    background 0.18s ease,
+    color 0.18s ease,
+    transform 0.18s ease;
 }
 
 .sidebar-link:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.07);
   color: #ffffff;
   transform: translateX(2px);
 }
 
 .sidebar-link.active {
   background: #00bfa6;
-  color: #102a43;
-  font-weight: 700;
+  color: #062b27;
+  font-weight: 750;
+  box-shadow: 0 4px 14px rgba(0, 191, 166, 0.28);
 }
 
 .sidebar-link:focus-visible {

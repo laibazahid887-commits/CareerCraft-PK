@@ -1,30 +1,100 @@
 
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
 import { generateRoadmap } from "../services/roadmapService";
 import "./Roadmap.css";
 
 const ACTIVITY_STORAGE_KEY = "careerCraftRecentActivity";
 
-function readSessionRoadmap() {
-  try {
-    const saved = JSON.parse(
-      sessionStorage.getItem("careerCraftRoadmap") || "{}"
-    );
+function getRoadmapKey(jobTitle, company) {
+  return [jobTitle || "general", company || "any-company"]
+    .join("_")
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, "-");
+}
 
-    return saved && typeof saved === "object" ? saved : {};
+function readPersistentRoadmap(userKey) {
+  try {
+    // 1. Try user-specific localStorage first
+    const primaryKey = `careerCraftRoadmap_${userKey}`;
+    const userSaved = localStorage.getItem(primaryKey);
+    if (userSaved) {
+      const parsed = JSON.parse(userSaved);
+      if (
+        parsed &&
+        typeof parsed === "object" &&
+        Array.isArray(parsed.missingSkills)
+      ) {
+        return parsed;
+      }
+    }
+
+    // 2. Fallback / Migration: check legacy sessionStorage
+    const sessionSaved = sessionStorage.getItem("careerCraftRoadmap");
+    if (sessionSaved) {
+      const parsed = JSON.parse(sessionSaved);
+      if (
+        parsed &&
+        typeof parsed === "object" &&
+        Array.isArray(parsed.missingSkills)
+      ) {
+        try {
+          localStorage.setItem(primaryKey, JSON.stringify(parsed));
+        } catch {}
+        return parsed;
+      }
+    }
+
+    // 3. Fallback / Migration: check legacy localStorage without user key
+    const legacySaved = localStorage.getItem("careerCraftRoadmap");
+    if (legacySaved) {
+      const parsed = JSON.parse(legacySaved);
+      if (
+        parsed &&
+        typeof parsed === "object" &&
+        Array.isArray(parsed.missingSkills)
+      ) {
+        try {
+          localStorage.setItem(primaryKey, JSON.stringify(parsed));
+        } catch {}
+        return parsed;
+      }
+    }
+
+    return {};
   } catch {
     return {};
   }
 }
 
-function readCompletedSkills(storageKey) {
+function readCompletedSkills(storageKey, legacyKey) {
   try {
-    const saved = JSON.parse(localStorage.getItem(storageKey) || "[]");
+    const saved = localStorage.getItem(storageKey);
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (Array.isArray(parsed)) {
+        return parsed.filter((skill) => typeof skill === "string");
+      }
+    }
 
-    return Array.isArray(saved)
-      ? saved.filter((skill) => typeof skill === "string")
-      : [];
+    if (legacyKey && legacyKey !== storageKey) {
+      const legacySaved = localStorage.getItem(legacyKey);
+      if (legacySaved) {
+        const parsed = JSON.parse(legacySaved);
+        if (Array.isArray(parsed)) {
+          const validSkills = parsed.filter(
+            (skill) => typeof skill === "string"
+          );
+          try {
+            localStorage.setItem(storageKey, JSON.stringify(validSkills));
+          } catch {}
+          return validSkills;
+        }
+      }
+    }
+
+    return [];
   } catch {
     return [];
   }
@@ -53,16 +123,37 @@ function saveCareerActivity(activity) {
   }
 }
 
-function getRoadmapKey(jobTitle, company) {
-  return [jobTitle || "general", company || "any-company"]
-    .join("_")
-    .toLowerCase()
-    .replace(/[^a-z0-9_-]+/g, "-");
-}
-
 function Roadmap() {
   const location = useLocation();
-  const savedRoadmapData = readSessionRoadmap();
+  const { user } = useAuth();
+  const userKey = user?.id ? `user_${user.id}` : "guest";
+
+  const [savedRoadmapData, setSavedRoadmapData] = useState(() => {
+    if (location.state && Array.isArray(location.state.missingSkills)) {
+      try {
+        localStorage.setItem(
+          `careerCraftRoadmap_${userKey}`,
+          JSON.stringify(location.state)
+        );
+      } catch {}
+      return location.state;
+    }
+    return readPersistentRoadmap(userKey);
+  });
+
+  useEffect(() => {
+    if (location.state && Array.isArray(location.state.missingSkills)) {
+      try {
+        localStorage.setItem(
+          `careerCraftRoadmap_${userKey}`,
+          JSON.stringify(location.state)
+        );
+      } catch {}
+      setSavedRoadmapData(location.state);
+    } else {
+      setSavedRoadmapData(readPersistentRoadmap(userKey));
+    }
+  }, [userKey]);
 
   const missingSkills =
     location.state?.missingSkills ??
@@ -83,14 +174,17 @@ function Roadmap() {
     Array.isArray(missingSkills) ? missingSkills : []
   );
 
-  const storageKey = `careerCraftRoadmapProgress_${getRoadmapKey(
-    jobTitle,
-    company
-  )}`;
+  const baseRoadmapKey = getRoadmapKey(jobTitle, company);
+  const storageKey = `careerCraftRoadmapProgress_${userKey}_${baseRoadmapKey}`;
+  const legacyStorageKey = `careerCraftRoadmapProgress_${baseRoadmapKey}`;
 
   const [completedSkills, setCompletedSkills] = useState(() =>
-    readCompletedSkills(storageKey)
+    readCompletedSkills(storageKey, legacyStorageKey)
   );
+
+  useEffect(() => {
+    setCompletedSkills(readCompletedSkills(storageKey, legacyStorageKey));
+  }, [storageKey]);
 
   useEffect(() => {
     try {
@@ -103,10 +197,7 @@ function Roadmap() {
   useEffect(() => {
     if (roadmap.length === 0) return;
 
-    const openedKey = `careerCraftRoadmapOpened_${getRoadmapKey(
-      jobTitle,
-      company
-    )}`;
+    const openedKey = `careerCraftRoadmapOpened_${userKey}_${baseRoadmapKey}`;
 
     try {
       if (sessionStorage.getItem(openedKey) === "true") return;
@@ -122,7 +213,7 @@ function Roadmap() {
     } catch {
       // Ignore unavailable session storage.
     }
-  }, [roadmap.length, jobTitle, company]);
+  }, [roadmap.length, jobTitle, company, userKey, baseRoadmapKey]);
 
   const completedCount = roadmap.filter((skill) =>
     completedSkills.includes(skill.name)

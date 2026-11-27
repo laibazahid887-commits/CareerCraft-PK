@@ -15,7 +15,9 @@ const fileFilter = (req, file, cb) => {
   if (allowedMimeTypes.includes(file.mimetype)) {
     cb(null, true);
   } else {
-    cb(new Error("Only PDF and DOCX resume files are allowed."));
+    const error = new Error("Only PDF and DOCX resume files are allowed.");
+    error.code = "INVALID_FILE_TYPE";
+    cb(error);
   }
 };
 

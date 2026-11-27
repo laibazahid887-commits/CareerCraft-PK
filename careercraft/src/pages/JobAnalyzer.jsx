@@ -1,20 +1,11 @@
 
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
 import { analyzeJobDescription } from "../services/jobAnalyzerService";
 import { createApplication } from "../services/jobApplicationService";
+import { careerSkillStorageKeys } from "../data/careersData";
 import "./JobAnalyzer.css";
-
-const careerSkillStorageKeys = [
-  "frontend",
-  "backend",
-  "uiux",
-  "graphic",
-  "marketing",
-  "business",
-  "education",
-  "technicalTraining",
-];
 
 const classificationOrder = {
   Required: 1,
@@ -96,6 +87,7 @@ function saveCareerActivity(activity) {
 }
 
 function JobAnalyzer() {
+  const { user } = useAuth();
   const navigate = useNavigate();
 
   const [jobTitle, setJobTitle] = useState("");
@@ -307,16 +299,30 @@ async function handleSaveToTracker() {
       })
     );
 
+    const userKey = user?.id ? `user_${user.id}` : "guest";
+
     const roadmapData = {
       missingSkills: roadmapSkills,
       jobTitle: jobTitle.trim(),
       company: company.trim(),
+      updatedAt: new Date().toISOString(),
     };
 
-    sessionStorage.setItem(
-      "careerCraftRoadmap",
-      JSON.stringify(roadmapData)
-    );
+    try {
+      localStorage.setItem(
+        `careerCraftRoadmap_${userKey}`,
+        JSON.stringify(roadmapData)
+      );
+    } catch (err) {
+      console.error("Failed to persist roadmap to localStorage:", err);
+    }
+
+    try {
+      sessionStorage.setItem(
+        "careerCraftRoadmap",
+        JSON.stringify(roadmapData)
+      );
+    } catch {}
 
     navigate("/roadmap", { state: roadmapData });
   }

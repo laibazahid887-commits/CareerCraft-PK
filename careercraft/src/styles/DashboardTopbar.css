@@ -4,10 +4,10 @@
   align-items: center;
   justify-content: space-between;
   gap: 24px;
-  min-height: 88px;
-  padding: 16px 32px;
+  min-height: 78px;
+  padding: 14px 32px;
   background: #ffffff;
-  border-bottom: 1px solid #e4edf3;
+  border-bottom: 1px solid #e2e8f0;
 }
 
 /* Left section */
@@ -19,18 +19,19 @@
 }
 
 .topbar-heading p {
-  margin: 0 0 5px;
-  color: #8296a8;
+  margin: 0 0 4px;
+  color: #64748b;
   font-size: 11px;
-  font-weight: 500;
+  font-weight: 600;
+  letter-spacing: 0.3px;
 }
 
 .topbar-heading h1 {
   margin: 0;
-  color: #102a43;
-  font-size: 22px;
-  font-weight: 700;
-  letter-spacing: -0.5px;
+  color: #0f172a;
+  font-size: 21px;
+  font-weight: 800;
+  letter-spacing: -0.4px;
 }
 
 /* Mobile menu button */
@@ -113,10 +114,10 @@
   width: 40px;
   height: 40px;
   flex-shrink: 0;
-  border: 2px solid #c7f7ee;
+  border: 2px solid #a7f3d0;
   border-radius: 50%;
-  background: #e3faf5;
-  color: #008f7c;
+  background: #ecfdf5;
+  color: #047857;
   font-size: 13px;
   font-weight: 800;
 }
@@ -125,10 +126,10 @@
 .topbar-profile-button,
 .topbar-logout-button {
   min-height: 36px;
-  padding: 8px 13px;
-  border-radius: 7px;
-  font-size: 11px;
-  font-weight: 600;
+  padding: 8px 14px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 650;
   white-space: nowrap;
   cursor: pointer;
   transition:
@@ -138,9 +139,9 @@
 }
 
 .topbar-profile-button {
-  border: 1px solid #d5e2ea;
+  border: 1px solid #cbd5e1;
   background: #ffffff;
-  color: #486581;
+  color: #334155;
 }
 
 .topbar-profile-button:hover {
@@ -150,13 +151,14 @@
 }
 
 .topbar-logout-button {
-  border: 1px solid #f0d6d6;
-  background: #fff7f7;
-  color: #c04444;
+  border: 1px solid #fecaca;
+  background: #fef2f2;
+  color: #b91c1c;
 }
 
 .topbar-logout-button:hover {
-  background: #ffe9e9;
+  background: #fee2e2;
+  border-color: #f87171;
 }
 
 .topbar-profile-button:focus-visible,
