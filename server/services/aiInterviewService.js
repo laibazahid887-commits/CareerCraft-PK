@@ -348,9 +348,116 @@ Synthesize a professional, motivating, and actionable performance review.`;
     };
   }
 }
+/**
+ * Generate structured portfolio content from the user's CV data
+ */
+async function generatePortfolio(cvData) {
+  if (!cvData || typeof cvData !== "object" || Array.isArray(cvData)) {
+    throw new Error("Valid CV data is required to generate a portfolio.");
+  }
 
+  const systemPrompt = `You are a professional portfolio content writer and web portfolio designer for CareerCraft PK.
+
+Your task is to transform the user's existing CV data into polished, professional portfolio content.
+
+Important rules:
+- Use ONLY facts provided in the CV data.
+- Do not invent work experience, companies, education, skills, projects, achievements, dates, or contact details.
+- You may improve wording, grammar, clarity, and professional presentation.
+- Keep the content suitable for a modern personal portfolio website.
+- If information is missing, return an empty string or empty array for that field.
+- Keep project descriptions concise and meaningful.
+- Do not add fake statistics or unsupported claims.
+
+Return a valid JSON object with exactly these fields:
+
+{
+  "name": "Candidate's name",
+  "title": "Professional title",
+  "tagline": "Short professional introduction",
+  "about": "Polished about section",
+  "skills": ["Skill 1", "Skill 2"],
+  "experience": [
+    {
+      "role": "Job title",
+      "company": "Company name",
+      "period": "Employment period",
+      "description": "Experience description"
+    }
+  ],
+  "education": [
+    {
+      "degree": "Degree or qualification",
+      "institution": "Institution name",
+      "period": "Study period",
+      "description": "Additional details"
+    }
+  ],
+  "projects": [
+    {
+      "name": "Project name",
+      "description": "Project description",
+      "technologies": ["Technology 1", "Technology 2"],
+      "link": "Project URL"
+    }
+  ],
+  "contact": {
+    "email": "Email address",
+    "phone": "Phone number",
+    "location": "Location",
+    "linkedin": "LinkedIn URL",
+    "website": "Portfolio or website URL"
+  }
+}
+
+Return pure JSON only. Do not include markdown or additional commentary.`;
+
+  const userPrompt = `Create portfolio content using this CV data:
+
+${JSON.stringify(cvData, null, 2)}
+
+Generate professional content while preserving the candidate's actual information.`;
+
+  const result = await callGemini(systemPrompt, userPrompt);
+
+  if (!result || typeof result !== "object" || Array.isArray(result)) {
+    throw new Error("AI failed to generate valid portfolio content.");
+  }
+
+  return {
+    name: String(result.name || "").trim(),
+    title: String(result.title || "").trim(),
+    tagline: String(result.tagline || "").trim(),
+    about: String(result.about || "").trim(),
+
+    skills: Array.isArray(result.skills)
+      ? result.skills.map(String)
+      : [],
+
+    experience: Array.isArray(result.experience)
+      ? result.experience
+      : [],
+
+    education: Array.isArray(result.education)
+      ? result.education
+      : [],
+
+    projects: Array.isArray(result.projects)
+      ? result.projects
+      : [],
+
+    contact: {
+      email: String(result.contact?.email || "").trim(),
+      phone: String(result.contact?.phone || "").trim(),
+      location: String(result.contact?.location || "").trim(),
+      linkedin: String(result.contact?.linkedin || "").trim(),
+      website: String(result.contact?.website || "").trim(),
+    },
+  };
+}
 module.exports = {
   generateInterviewQuestions,
   evaluateInterviewAnswer,
   generateInterviewSessionReport,
+  generatePortfolio,
 };

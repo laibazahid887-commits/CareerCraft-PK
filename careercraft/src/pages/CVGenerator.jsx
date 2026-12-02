@@ -8,6 +8,8 @@ import { jsPDF } from "jspdf";
 import { useAuth } from "../context/AuthContext";
 import { getProfile } from "../services/profileService";
 import "./CVGenerator.css";
+import { generatePortfolio } from "../services/portfolioService";
+import { downloadPortfolioHTML } from "../services/portfolioDownloadService";
 
 const emptyCV = {
   fullName: "",
@@ -65,18 +67,72 @@ const templates = [
 ];
 
 const colorPalettes = {
-  default: { name: "Template default", primary: null, accent: null },
-  navy: { name: "Navy Blue", primary: "#172B4D", accent: "#4776B8" },
-  teal: { name: "Teal", primary: "#0F6964", accent: "#0F9D91" },
-  purple: { name: "Purple", primary: "#392F70", accent: "#7959C7" },
-  burgundy: { name: "Burgundy", primary: "#762C45", accent: "#C15B78" },
-  forest: { name: "Forest Green", primary: "#23372D", accent: "#71977C" },
-  monochrome: { name: "Black & Grey", primary: "#282828", accent: "#777777" },
+  default: {
+    name: "Template default",
+    primary: null,
+    accent: null,
+  },
+  navy: {
+    name: "Navy Blue",
+    primary: "#172B4D",
+    accent: "#4776B8",
+  },
+  teal: {
+    name: "Teal",
+    primary: "#0F6964",
+    accent: "#0F9D91",
+  },
+  purple: {
+    name: "Purple",
+    primary: "#392F70",
+    accent: "#7959C7",
+  },
+  burgundy: {
+    name: "Burgundy",
+    primary: "#762C45",
+    accent: "#C15B78",
+  },
+  forest: {
+    name: "Forest Green",
+    primary: "#23372D",
+    accent: "#71977C",
+  },
+  monochrome: {
+    name: "Black & Grey",
+    primary: "#282828",
+    accent: "#777777",
+  },
 };
 
-const hexToRgb = (hex) => {
-  const value = hex.replace("#", "");
-  return [0, 2, 4].map((index) => parseInt(value.slice(index, index + 2), 16));
+const templateColors = {
+  classic: {
+    primary: [23, 43, 77],
+    accent: [15, 130, 122],
+  },
+  teal: {
+    primary: [15, 105, 100],
+    accent: [15, 157, 145],
+  },
+  minimal: {
+    primary: [40, 40, 40],
+    accent: [80, 80, 80],
+  },
+  developer: {
+    primary: [57, 47, 112],
+    accent: [91, 75, 196],
+  },
+  ats: {
+    primary: [31, 41, 55],
+    accent: [75, 85, 99],
+  },
+  software: {
+    primary: [22, 78, 99],
+    accent: [8, 145, 178],
+  },
+  graduate: {
+    primary: [55, 65, 81],
+    accent: [180, 83, 9],
+  },
 };
 
 const richTextFields = new Set([
@@ -86,15 +142,13 @@ const richTextFields = new Set([
   "projects",
 ]);
 
-const templateColors = {
-  classic: { primary: [23, 43, 77], accent: [15, 130, 122] },
-  teal: { primary: [15, 105, 100], accent: [15, 157, 145] },
-  minimal: { primary: [40, 40, 40], accent: [80, 80, 80] },
-  developer: { primary: [57, 47, 112], accent: [91, 75, 196] },
-  ats: { primary: [31, 41, 55], accent: [75, 85, 99] },
-  software: { primary: [22, 78, 99], accent: [8, 145, 178] },
-  graduate: { primary: [55, 65, 81], accent: [180, 83, 9] },
-};
+function hexToRgb(hex) {
+  const value = hex.replace("#", "");
+
+  return [0, 2, 4].map((index) =>
+    parseInt(value.slice(index, index + 2), 16)
+  );
+}
 
 function escapeHTML(value) {
   return String(value ?? "")
@@ -124,22 +178,32 @@ function htmlToPlainText(value) {
   if (!value) return "";
 
   const safeHTML = DOMPurify.sanitize(String(value));
-  const parsed = new DOMParser().parseFromString(safeHTML, "text/html");
+
+  const parsed = new DOMParser().parseFromString(
+    safeHTML,
+    "text/html"
+  );
 
   function readNode(node) {
     if (node.nodeType === Node.TEXT_NODE) {
       return node.textContent || "";
     }
 
-    if (node.nodeType !== Node.ELEMENT_NODE) return "";
+    if (node.nodeType !== Node.ELEMENT_NODE) {
+      return "";
+    }
 
     const tag = node.tagName.toLowerCase();
 
     if (tag === "br") return "\n";
 
-    const content = Array.from(node.childNodes).map(readNode).join("");
+    const content = Array.from(node.childNodes)
+      .map(readNode)
+      .join("");
 
-    if (tag === "li") return `• ${content.trim()}\n`;
+    if (tag === "li") {
+      return `• ${content.trim()}\n`;
+    }
 
     if (["p", "div", "h1", "h2", "h3", "h4"].includes(tag)) {
       return `${content.trim()}\n`;
@@ -160,9 +224,11 @@ function RichTextField({ value, onChange, placeholder }) {
     extensions: [StarterKit],
     content: normalizeEditorContent(value),
     immediatelyRender: false,
+
     onUpdate: ({ editor: currentEditor }) => {
       onChange(currentEditor.getHTML());
     },
+
     editorProps: {
       attributes: {
         class: "cv-rich-editor-content",
@@ -254,6 +320,7 @@ function RichTextField({ value, onChange, placeholder }) {
           </button>
         ))}
       </div>
+
       <EditorContent editor={editor} />
     </div>
   );
@@ -270,7 +337,13 @@ function CVGenerator() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
-
+  const [builderMode, setBuilderMode] = useState("cv");
+// AI Portfolio Builder states
+const [portfolioData, setPortfolioData] = useState(null);
+const [portfolioLoading, setPortfolioLoading] = useState(false);
+const [portfolioError, setPortfolioError] = useState("");
+const [portfolioEditMode, setPortfolioEditMode] = useState(false);
+  // Load profile information and saved CV draft.
   useEffect(() => {
     let cancelled = false;
 
@@ -289,20 +362,31 @@ function CVGenerator() {
       let savedPalette = "default";
 
       try {
-        const parsed = JSON.parse(localStorage.getItem(storageKey) || "{}");
+        const parsed = JSON.parse(
+          localStorage.getItem(storageKey) || "{}"
+        );
 
-        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        if (
+          parsed &&
+          typeof parsed === "object" &&
+          !Array.isArray(parsed)
+        ) {
           if (parsed.formData && typeof parsed.formData === "object") {
             savedDraft = parsed.formData;
 
             if (templates.some((item) => item.id === parsed.selectedTemplate)) {
               savedTemplate = parsed.selectedTemplate;
             }
-            if (Object.prototype.hasOwnProperty.call(colorPalettes, parsed.selectedPalette)) {
+
+            if (
+              Object.prototype.hasOwnProperty.call(
+                colorPalettes,
+                parsed.selectedPalette
+              )
+            ) {
               savedPalette = parsed.selectedPalette;
             }
           } else {
-            // Support drafts saved by the original version.
             savedDraft = parsed;
           }
         }
@@ -346,33 +430,56 @@ function CVGenerator() {
     };
   }, [storageKey, user?.full_name, user?.email]);
 
+  // Automatically save CV changes.
   useEffect(() => {
     if (loading) return;
 
     try {
       localStorage.setItem(
         storageKey,
-        JSON.stringify({ formData, selectedTemplate, selectedPalette })
+        JSON.stringify({
+          formData,
+          selectedTemplate,
+          selectedPalette,
+        })
       );
 
       setSaved(true);
 
-      const saveIndicator = window.setTimeout(() => setSaved(false), 1800);
+      const saveIndicator = window.setTimeout(
+        () => setSaved(false),
+        1800
+      );
 
       return () => window.clearTimeout(saveIndicator);
     } catch {
       setError("Unable to save your draft in this browser.");
     }
-  }, [formData, selectedTemplate, selectedPalette, loading, storageKey]);
+  }, [
+    formData,
+    selectedTemplate,
+    selectedPalette,
+    loading,
+    storageKey,
+  ]);
 
   function handleChange(event) {
     const { name, value } = event.target;
-    setFormData((current) => ({ ...current, [name]: value }));
+
+    setFormData((current) => ({
+      ...current,
+      [name]: value,
+    }));
+
     setError("");
   }
 
   function handleRichTextChange(name, html) {
-    setFormData((current) => ({ ...current, [name]: html }));
+    setFormData((current) => ({
+      ...current,
+      [name]: html,
+    }));
+
     setError("");
   }
 
@@ -392,13 +499,19 @@ function CVGenerator() {
 
   function renderPreviewSection(title, value, fieldName, type = "text") {
     if (richTextFields.has(fieldName)) {
-      const safeHTML = DOMPurify.sanitize(normalizeEditorContent(value));
+      const safeHTML = DOMPurify.sanitize(
+        normalizeEditorContent(value)
+      );
 
       if (!htmlToPlainText(safeHTML)) return null;
 
       return (
-        <section className={`cv-preview-section cv-section-${fieldName}`} key={fieldName}>
+        <section
+          className={`cv-preview-section cv-section-${fieldName}`}
+          key={fieldName}
+        >
           <h3>{title}</h3>
+
           <div
             className="cv-preview-rich-content"
             dangerouslySetInnerHTML={{ __html: safeHTML }}
@@ -408,11 +521,16 @@ function CVGenerator() {
     }
 
     const lines = getLines(value);
+
     if (!lines.length) return null;
 
     return (
-      <section className={`cv-preview-section cv-section-${fieldName}`} key={fieldName}>
+      <section
+        className={`cv-preview-section cv-section-${fieldName}`}
+        key={fieldName}
+      >
         <h3>{title}</h3>
+
         {type === "list" ? (
           <ul className="cv-preview-skill-list">
             {getSkills().map((skill, index) => (
@@ -443,7 +561,10 @@ function CVGenerator() {
       <div className={`cv-document-contact ${className}`}>
         {contacts.map(([label, value]) => (
           <p key={label}>
-            {selectedTemplate === "teal" && <strong>{label}</strong>}
+            {selectedTemplate === "teal" && (
+              <strong>{label}</strong>
+            )}
+
             <span>{value}</span>
           </p>
         ))}
@@ -453,11 +574,13 @@ function CVGenerator() {
 
   function renderSkills({ chips = false } = {}) {
     const skills = getSkills();
+
     if (!skills.length) return null;
 
     return (
-      <section className="cv-preview-section cv-section-skills" key="skills">
+      <section className="cv-preview-section cv-section-skills">
         <h3>Technical Skills</h3>
+
         {chips ? (
           <div className="cv-skill-chips">
             {skills.map((skill, index) => (
@@ -475,13 +598,30 @@ function CVGenerator() {
     );
   }
 
-  function renderStandardSections({ developer = false, graduate = false } = {}) {
+  function renderStandardSections({
+    developer = false,
+    graduate = false,
+  } = {}) {
     if (developer) {
       return (
         <>
-          {renderPreviewSection("Projects", formData.projects, "projects")}
-          {renderPreviewSection("Experience & Internships", formData.experience, "experience")}
-          {renderPreviewSection("Education", formData.education, "education")}
+          {renderPreviewSection(
+            "Projects",
+            formData.projects,
+            "projects"
+          )}
+
+          {renderPreviewSection(
+            "Experience & Internships",
+            formData.experience,
+            "experience"
+          )}
+
+          {renderPreviewSection(
+            "Education",
+            formData.education,
+            "education"
+          )}
         </>
       );
     }
@@ -489,22 +629,99 @@ function CVGenerator() {
     if (graduate) {
       return (
         <>
-          {renderPreviewSection("Education", formData.education, "education")}
-          {renderPreviewSection("Projects", formData.projects, "projects")}
-          {renderPreviewSection("Experience & Internships", formData.experience, "experience")}
+          {renderPreviewSection(
+            "Education",
+            formData.education,
+            "education"
+          )}
+
+          {renderPreviewSection(
+            "Projects",
+            formData.projects,
+            "projects"
+          )}
+
+          {renderPreviewSection(
+            "Experience & Internships",
+            formData.experience,
+            "experience"
+          )}
         </>
       );
     }
 
     return (
       <>
-        {renderPreviewSection("Education", formData.education, "education")}
-        {renderPreviewSection("Experience & Internships", formData.experience, "experience")}
-        {renderPreviewSection("Projects", formData.projects, "projects")}
+        {renderPreviewSection(
+          "Education",
+          formData.education,
+          "education"
+        )}
+
+        {renderPreviewSection(
+          "Experience & Internships",
+          formData.experience,
+          "experience"
+        )}
+
+        {renderPreviewSection(
+          "Projects",
+          formData.projects,
+          "projects"
+        )}
       </>
     );
   }
+// Generate AI portfolio using existing CV information.
+async function handleGeneratePortfolio() {
+  try {
+    setPortfolioLoading(true);
+    setPortfolioError("");
 
+    const cvData = {
+      fullName: formData.fullName,
+      email: formData.email,
+      phone: formData.phone,
+      location: formData.location,
+      linkedin: formData.linkedin,
+      portfolio: formData.portfolio,
+      jobTitle: formData.jobTitle,
+      summary: htmlToPlainText(formData.summary),
+      education: htmlToPlainText(formData.education),
+      experience: htmlToPlainText(formData.experience),
+      skills: getSkills(),
+      projects: htmlToPlainText(formData.projects),
+    };
+
+    const response = await generatePortfolio(cvData);
+
+    if (!response?.success || !response?.data) {
+      throw new Error(
+        response?.message || "Portfolio generation failed."
+      );
+    }
+
+    setPortfolioData(response.data);
+  } catch (error) {
+    console.error("Portfolio generation failed:", error);
+
+    setPortfolioError(
+      error.response?.data?.message ||
+        error.message ||
+        "Unable to generate your portfolio. Please try again."
+    );
+  } finally {
+    setPortfolioLoading(false);
+  }
+}const handleDownloadPortfolio = () => {
+  try {
+    downloadPortfolioHTML(portfolioData);
+  } catch (error) {
+    console.error("Portfolio download error:", error);
+    setPortfolioError("Unable to download portfolio. Please try again.");
+  }
+};
+  // Generate and download CV PDF.
   function downloadPDF() {
     try {
       const pdf = new jsPDF({
@@ -515,13 +732,23 @@ function CVGenerator() {
 
       const pageWidth = pdf.internal.pageSize.getWidth();
       const pageHeight = pdf.internal.pageSize.getHeight();
+
       const margin = 14;
       const bottomMargin = 14;
-      const baseColors = templateColors[selectedTemplate] || templateColors.classic;
-      const palette = colorPalettes[selectedPalette] || colorPalettes.default;
+
+      const baseColors =
+        templateColors[selectedTemplate] || templateColors.classic;
+
+      const palette =
+        colorPalettes[selectedPalette] || colorPalettes.default;
+
       const colors = palette.primary
-        ? { primary: hexToRgb(palette.primary), accent: hexToRgb(palette.accent) }
+        ? {
+            primary: hexToRgb(palette.primary),
+            accent: hexToRgb(palette.accent),
+          }
         : baseColors;
+
       const isTeal = selectedTemplate === "teal";
       const isMinimal = selectedTemplate === "minimal";
       const isDeveloper = selectedTemplate === "developer";
@@ -539,7 +766,9 @@ function CVGenerator() {
       }
 
       function ensureSpace(height) {
-        if (y + height > pageHeight - bottomMargin) addPage();
+        if (y + height > pageHeight - bottomMargin) {
+          addPage();
+        }
       }
 
       function addText(text, options = {}) {
@@ -553,13 +782,18 @@ function CVGenerator() {
         } = options;
 
         const cleanText = String(text || "").trim();
+
         if (!cleanText) return;
 
         pdf.setFont("helvetica", bold ? "bold" : "normal");
         pdf.setFontSize(size);
         pdf.setTextColor(...color);
 
-        const lines = pdf.splitTextToSize(cleanText, Math.max(10, width - indent));
+        const lines = pdf.splitTextToSize(
+          cleanText,
+          Math.max(10, width - indent)
+        );
+
         const lineHeight = (size * 1.3) / 2.7;
 
         lines.forEach((line) => {
@@ -573,6 +807,7 @@ function CVGenerator() {
 
       function addSection(title, value, fieldName, options = {}) {
         const { x = currentX, width = currentWidth } = options;
+
         const content = richTextFields.has(fieldName)
           ? htmlToPlainText(value)
           : String(value || "").trim();
@@ -582,7 +817,10 @@ function CVGenerator() {
         const items =
           fieldName === "skills"
             ? getSkills()
-            : content.split(/\r?\n/).map((item) => item.trim()).filter(Boolean);
+            : content
+                .split(/\r?\n/)
+                .map((item) => item.trim())
+                .filter(Boolean);
 
         if (!items.length) return;
 
@@ -592,6 +830,7 @@ function CVGenerator() {
         pdf.setFont("helvetica", "bold");
         pdf.setFontSize(10);
         pdf.setTextColor(...colors.accent);
+
         pdf.text(title.toUpperCase(), x, y);
         y += 2.5;
 
@@ -601,31 +840,23 @@ function CVGenerator() {
         y += 4;
 
         items.forEach((item) => {
-          addText(fieldName === "skills" ? `• ${item}` : item, {
-            size: 9.2,
-            x,
-            width,
-          });
+          addText(
+            fieldName === "skills" ? `• ${item}` : item,
+            {
+              size: 9.2,
+              x,
+              width,
+            }
+          );
         });
       }
 
-      function addContactLine(text, x, width, color) {
-        if (!text) return;
+      const name = String(
+        formData.fullName || "Your Name"
+      ).trim();
 
-        pdf.setFont("helvetica", "normal");
-        pdf.setFontSize(8);
-        pdf.setTextColor(...color);
-
-        const lines = pdf.splitTextToSize(String(text), width - 8);
-        lines.forEach((line) => {
-          if (y > pageHeight - 12) return;
-          pdf.text(line, x + 4, y);
-          y += 4.2;
-        });
-      }
-
-      const name = String(formData.fullName || "Your Name").trim();
       const jobTitle = String(formData.jobTitle || "").trim();
+
       const contactItems = [
         formData.email,
         formData.phone,
@@ -634,7 +865,7 @@ function CVGenerator() {
         formData.portfolio,
       ].filter(Boolean);
 
-      // MODERN TEAL: real two-column PDF layout with a sidebar.
+      // Modern Teal two-column layout.
       if (isTeal) {
         const sidebarWidth = 57;
         const mainX = sidebarWidth + 10;
@@ -647,61 +878,89 @@ function CVGenerator() {
         pdf.setFontSize(17);
         pdf.setTextColor(255, 255, 255);
 
-        const nameLines = pdf.splitTextToSize(name, sidebarWidth - 12);
+        const nameLines = pdf.splitTextToSize(
+          name,
+          sidebarWidth - 12
+        );
+
         pdf.text(nameLines, 6, 18);
 
         let sidebarY = 20 + nameLines.length * 6;
+
         if (jobTitle) {
           pdf.setFont("helvetica", "normal");
           pdf.setFontSize(9);
           pdf.setTextColor(170, 238, 229);
 
-          const titleLines = pdf.splitTextToSize(jobTitle, sidebarWidth - 12);
+          const titleLines = pdf.splitTextToSize(
+            jobTitle,
+            sidebarWidth - 12
+          );
+
           pdf.text(titleLines, 6, sidebarY);
           sidebarY += titleLines.length * 4.2 + 8;
         }
 
         function sidebarHeading(label) {
           sidebarY += 5;
+
           pdf.setFont("helvetica", "bold");
           pdf.setFontSize(9);
           pdf.setTextColor(255, 255, 255);
+
           pdf.text(label.toUpperCase(), 6, sidebarY);
           sidebarY += 2;
 
           pdf.setDrawColor(91, 196, 181);
           pdf.line(6, sidebarY, sidebarWidth - 6, sidebarY);
+
           sidebarY += 5;
         }
 
         if (contactItems.length) {
           sidebarHeading("Contact");
+
           contactItems.forEach((item) => {
             pdf.setFont("helvetica", "normal");
             pdf.setFontSize(7.5);
             pdf.setTextColor(235, 244, 243);
 
-            const lines = pdf.splitTextToSize(String(item), sidebarWidth - 12);
+            const lines = pdf.splitTextToSize(
+              String(item),
+              sidebarWidth - 12
+            );
+
             lines.forEach((line) => {
-              pdf.text(line, 6, sidebarY);
-              sidebarY += 4;
+              if (sidebarY < pageHeight - 10) {
+                pdf.text(line, 6, sidebarY);
+                sidebarY += 4;
+              }
             });
+
             sidebarY += 1.5;
           });
         }
 
         const skills = getSkills();
+
         if (skills.length) {
           sidebarHeading("Skills");
+
           skills.forEach((skill) => {
             pdf.setFont("helvetica", "normal");
             pdf.setFontSize(8);
             pdf.setTextColor(255, 255, 255);
 
-            const lines = pdf.splitTextToSize(`• ${skill}`, sidebarWidth - 12);
+            const lines = pdf.splitTextToSize(
+              `• ${skill}`,
+              sidebarWidth - 12
+            );
+
             lines.forEach((line) => {
-              pdf.text(line, 6, sidebarY);
-              sidebarY += 4.2;
+              if (sidebarY < pageHeight - 10) {
+                pdf.text(line, 6, sidebarY);
+                sidebarY += 4.2;
+              }
             });
           });
         }
@@ -710,23 +969,49 @@ function CVGenerator() {
         currentWidth = mainWidth;
         y = 18;
 
-        if (formData.summary) {
-          addSection("Professional Summary", formData.summary, "summary");
-        }
-        addSection("Experience & Internships", formData.experience, "experience");
-        addSection("Education", formData.education, "education");
-        addSection("Projects", formData.projects, "projects");
+        addSection(
+          "Professional Summary",
+          formData.summary,
+          "summary"
+        );
+
+        addSection(
+          "Experience & Internships",
+          formData.experience,
+          "experience"
+        );
+
+        addSection(
+          "Education",
+          formData.education,
+          "education"
+        );
+
+        addSection(
+          "Projects",
+          formData.projects,
+          "projects"
+        );
       } else {
-        // CLASSIC, MINIMAL and DEVELOPER use different header treatments
-        // and their own section order.
-        const headerHeight = isMinimal || isATS ? 31 : isDeveloper || isSoftware ? 43 : 39;
+        const headerHeight =
+          isMinimal || isATS
+            ? 31
+            : isDeveloper || isSoftware
+              ? 43
+              : 39;
 
         if (isMinimal || isATS || isGraduate) {
           pdf.setFillColor(255, 255, 255);
           pdf.rect(0, 0, pageWidth, headerHeight, "F");
+
           pdf.setDrawColor(...colors.primary);
           pdf.setLineWidth(0.8);
-          pdf.line(margin, headerHeight, pageWidth - margin, headerHeight);
+          pdf.line(
+            margin,
+            headerHeight,
+            pageWidth - margin,
+            headerHeight
+          );
         } else {
           pdf.setFillColor(...colors.primary);
           pdf.rect(0, 0, pageWidth, headerHeight, "F");
@@ -738,21 +1023,42 @@ function CVGenerator() {
         }
 
         pdf.setFont("helvetica", "bold");
-        pdf.setFontSize(isDeveloper || isSoftware ? 22 : 20);
-        pdf.setTextColor(
-          ...(isMinimal || isATS || isGraduate ? colors.primary : [255, 255, 255])
+        pdf.setFontSize(
+          isDeveloper || isSoftware ? 22 : 20
         );
 
-        const nameLines = pdf.splitTextToSize(name, currentWidth);
-        pdf.text(nameLines, margin, isMinimal ? 13 : 13);
+        pdf.setTextColor(
+          ...(isMinimal || isATS || isGraduate
+            ? colors.primary
+            : [255, 255, 255])
+        );
+
+        const nameLines = pdf.splitTextToSize(
+          name,
+          currentWidth
+        );
+
+        pdf.text(nameLines, margin, 13);
 
         if (jobTitle) {
           pdf.setFont("helvetica", "normal");
           pdf.setFontSize(10);
+
           pdf.setTextColor(
-            ...(isMinimal || isATS || isGraduate ? colors.accent : isDeveloper ? [221, 215, 255] : isSoftware ? [207, 250, 254] : [190, 238, 232])
+            ...(isMinimal || isATS || isGraduate
+              ? colors.accent
+              : isDeveloper
+                ? [221, 215, 255]
+                : isSoftware
+                  ? [207, 250, 254]
+                  : [190, 238, 232])
           );
-          pdf.text(jobTitle, margin, 13 + nameLines.length * 7);
+
+          pdf.text(
+            jobTitle,
+            margin,
+            13 + nameLines.length * 7
+          );
         }
 
         y = headerHeight + 7;
@@ -762,28 +1068,100 @@ function CVGenerator() {
             size: 8,
             color: [100, 116, 139],
           });
+
           y += 2;
         }
 
         if (isDeveloper || isSoftware) {
-          addSection("Professional Summary", formData.summary, "summary");
-          addSection("Technical Skills", formData.skills, "skills");
-          addSection("Featured Projects", formData.projects, "projects");
-          addSection("Experience & Internships", formData.experience, "experience");
-          addSection("Education", formData.education, "education");
+          addSection(
+            "Professional Summary",
+            formData.summary,
+            "summary"
+          );
+
+          addSection(
+            "Technical Skills",
+            formData.skills,
+            "skills"
+          );
+
+          addSection(
+            "Featured Projects",
+            formData.projects,
+            "projects"
+          );
+
+          addSection(
+            "Experience & Internships",
+            formData.experience,
+            "experience"
+          );
+
+          addSection(
+            "Education",
+            formData.education,
+            "education"
+          );
         } else if (isGraduate) {
-          addSection("Professional Summary", formData.summary, "summary");
-          addSection("Education", formData.education, "education");
-          addSection("Projects", formData.projects, "projects");
-          addSection("Skills", formData.skills, "skills");
-          addSection("Experience & Internships", formData.experience, "experience");
+          addSection(
+            "Professional Summary",
+            formData.summary,
+            "summary"
+          );
+
+          addSection(
+            "Education",
+            formData.education,
+            "education"
+          );
+
+          addSection(
+            "Projects",
+            formData.projects,
+            "projects"
+          );
+
+          addSection(
+            "Skills",
+            formData.skills,
+            "skills"
+          );
+
+          addSection(
+            "Experience & Internships",
+            formData.experience,
+            "experience"
+          );
         } else {
-          // Classic, Minimal and ATS keep a straightforward reading order.
-          addSection("Professional Summary", formData.summary, "summary");
-          addSection("Education", formData.education, "education");
-          addSection("Experience & Internships", formData.experience, "experience");
-          addSection("Skills", formData.skills, "skills");
-          addSection("Projects", formData.projects, "projects");
+          addSection(
+            "Professional Summary",
+            formData.summary,
+            "summary"
+          );
+
+          addSection(
+            "Education",
+            formData.education,
+            "education"
+          );
+
+          addSection(
+            "Experience & Internships",
+            formData.experience,
+            "experience"
+          );
+
+          addSection(
+            "Skills",
+            formData.skills,
+            "skills"
+          );
+
+          addSection(
+            "Projects",
+            formData.projects,
+            "projects"
+          );
         }
       }
 
@@ -793,6 +1171,7 @@ function CVGenerator() {
         .replace(/^-|-$/g, "");
 
       pdf.save(`${safeName || "My"}-CV.pdf`);
+
       setError("");
     } catch (err) {
       console.error("CV PDF generation failed:", err);
@@ -801,502 +1180,1003 @@ function CVGenerator() {
   }
 
   const selectedTemplateName =
-    templates.find((item) => item.id === selectedTemplate)?.name || "Classic Professional";
+    templates.find((item) => item.id === selectedTemplate)?.name ||
+    "Classic Professional";
+
+  const currentColors =
+    templateColors[selectedTemplate] || templateColors.classic;
+
+  const primaryColor =
+    colorPalettes[selectedPalette].primary ||
+    `rgb(${currentColors.primary.join(",")})`;
+
+  const accentColor =
+    colorPalettes[selectedPalette].accent ||
+    `rgb(${currentColors.accent.join(",")})`;
 
   return (
     <>
-<main className="cv-page">
+      <main className="cv-page">
         <div className="cv-container">
+
+          {/* PAGE HEADER */}
           <header className="cv-heading">
             <div>
               <p className="cv-eyebrow">YOUR CAREER WORKSPACE</p>
+
               <h1>CV Generator</h1>
+
               <p>
-                Choose a layout, add your information, preview your CV,
-                and download it as a PDF.
+                Create your professional CV or build your personal portfolio.
               </p>
             </div>
+
             <Link to="/dashboard" className="cv-back-link">
               ← Back to Dashboard
             </Link>
           </header>
 
-          <nav className="cv-builder-progress" aria-label="CV creation steps">
-            <div className="cv-progress-step is-complete">
-              <span>01</span><div><strong>Choose a design</strong><small>Pick your CV template</small></div>
-            </div>
-            <span className="cv-progress-line" aria-hidden="true" />
-            <div className="cv-progress-step is-active">
-              <span>02</span><div><strong>Add your details</strong><small>Complete your information</small></div>
-            </div>
-            <span className="cv-progress-line" aria-hidden="true" />
-            <div className="cv-progress-step">
-              <span>03</span><div><strong>Preview & download</strong><small>Review your finished CV</small></div>
-            </div>
-          </nav>
+          {/* BUILDER MODE SWITCH */}
+          <div className="cv-mode-switch">
+            <button
+              type="button"
+              className={builderMode === "cv" ? "active" : ""}
+              onClick={() => setBuilderMode("cv")}
+            >
+              CV Builder
+            </button>
 
-          {loading ? (
-            <div className="cv-status">Preparing your CV...</div>
-          ) : (
+            <button
+              type="button"
+              className={builderMode === "portfolio" ? "active" : ""}
+              onClick={() => setBuilderMode("portfolio")}
+            >
+              AI Portfolio Builder
+            </button>
+          </div>
+
+          {builderMode === "cv" ? (
             <>
-              <section className="cv-template-section">
-                <div className="cv-template-heading">
+              {/* CV PROGRESS */}
+              <nav
+                className="cv-builder-progress"
+                aria-label="CV creation steps"
+              >
+                <div className="cv-progress-step is-complete">
+                  <span>01</span>
+
                   <div>
-                    <p className="cv-eyebrow">CHOOSE YOUR DESIGN</p>
-                    <h2>CV Templates</h2>
+                    <strong>Choose a design</strong>
+                    <small>Pick your CV template</small>
                   </div>
-                  <span>{templates.length} free templates</span>
                 </div>
 
-                <div className="cv-template-grid">
-                  {templates.map((template) => (
-                    <button
-                      type="button"
-                      key={template.id}
-                      className={`cv-template-card ${
-                        selectedTemplate === template.id ? "selected" : ""
-                      }`}
-                      onClick={() => setSelectedTemplate(template.id)}
-                      aria-pressed={selectedTemplate === template.id}
-                    >
-                      <div
-                        className={`cv-template-thumbnail cv-thumb-${template.id}`}
-                        aria-hidden="true"
-                      >
-                        {template.id === "teal" ? (
-                          <div className="cv-thumb-two-column">
-                            <div className="cv-thumb-sidebar">
-                              <i />
-                              <i />
-                              <i />
-                              <i />
-                            </div>
-                            <div className="cv-thumb-main">
-                              <i className="cv-thumb-title" />
-                              <i />
-                              <i />
-                              <i className="cv-thumb-section" />
-                              <i />
-                              <i />
-                            </div>
+                <span
+                  className="cv-progress-line"
+                  aria-hidden="true"
+                />
+
+                <div className="cv-progress-step is-active">
+                  <span>02</span>
+
+                  <div>
+                    <strong>Add your details</strong>
+                    <small>Complete your information</small>
+                  </div>
+                </div>
+
+                <span
+                  className="cv-progress-line"
+                  aria-hidden="true"
+                />
+
+                <div className="cv-progress-step">
+                  <span>03</span>
+
+                  <div>
+                    <strong>Preview & download</strong>
+                    <small>Review your finished CV</small>
+                  </div>
+                </div>
+              </nav>
+
+              {loading ? (
+                <div className="cv-status">
+                  Preparing your CV...
+                </div>
+              ) : (
+                <>
+                  {/* TEMPLATE SECTION */}
+                  <section className="cv-template-section">
+                    <div className="cv-template-heading">
+                      <div>
+                        <p className="cv-eyebrow">
+                          CHOOSE YOUR DESIGN
+                        </p>
+
+                        <h2>CV Templates</h2>
+                      </div>
+
+                      <span>
+                        {templates.length} free templates
+                      </span>
+                    </div>
+
+                    <div className="cv-template-grid">
+                      {templates.map((template) => (
+                        <button
+                          type="button"
+                          key={template.id}
+                          className={`cv-template-card ${
+                            selectedTemplate === template.id
+                              ? "selected"
+                              : ""
+                          }`}
+                          onClick={() =>
+                            setSelectedTemplate(template.id)
+                          }
+                          aria-pressed={
+                            selectedTemplate === template.id
+                          }
+                        >
+                          <div
+                            className={`cv-template-thumbnail cv-thumb-${template.id}`}
+                            aria-hidden="true"
+                          >
+                            {template.id === "teal" ? (
+                              <div className="cv-thumb-two-column">
+                                <div className="cv-thumb-sidebar">
+                                  <i />
+                                  <i />
+                                  <i />
+                                  <i />
+                                </div>
+
+                                <div className="cv-thumb-main">
+                                  <i className="cv-thumb-title" />
+                                  <i />
+                                  <i />
+                                  <i className="cv-thumb-section" />
+                                  <i />
+                                  <i />
+                                </div>
+                              </div>
+                            ) : template.id === "developer" ||
+                              template.id === "software" ? (
+                              <div className="cv-thumb-developer-layout">
+                                <i className="cv-thumb-header" />
+                                <i className="cv-thumb-title" />
+
+                                <div className="cv-thumb-chips">
+                                  <i />
+                                  <i />
+                                  <i />
+                                </div>
+
+                                <i className="cv-thumb-section" />
+                                <i />
+                                <i />
+                                <i className="cv-thumb-section" />
+                                <i />
+                              </div>
+                            ) : (
+                              <div className="cv-thumb-standard-layout">
+                                <i className="cv-thumb-header" />
+                                <i className="cv-thumb-title" />
+                                <i className="cv-thumb-line short" />
+                                <i className="cv-thumb-section" />
+                                <i />
+                                <i className="cv-thumb-line medium" />
+                                <i className="cv-thumb-section" />
+                                <i />
+                                <i className="cv-thumb-line short" />
+                              </div>
+                            )}
                           </div>
-                        ) : template.id === "developer" || template.id === "software" ? (
-                          <div className="cv-thumb-developer-layout">
-                            <i className="cv-thumb-header" />
-                            <i className="cv-thumb-title" />
-                            <div className="cv-thumb-chips">
-                              <i />
-                              <i />
-                              <i />
+
+                          <span className="cv-template-card-name">
+                            {template.name}
+                          </span>
+
+                          <span className="cv-template-card-description">
+                            {template.description}
+                          </span>
+
+                          <span className="cv-template-card-action">
+                            {selectedTemplate === template.id
+                              ? "✓ Selected"
+                              : "Use this template"}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+
+                  {/* COLOR SECTION */}
+                  <section
+                    className="cv-color-section"
+                    aria-labelledby="cv-color-heading"
+                  >
+                    <div className="cv-color-heading">
+                      <div>
+                        <p className="cv-eyebrow">
+                          PERSONALIZE COLORS
+                        </p>
+
+                        <h2 id="cv-color-heading">
+                          Choose a Color Theme
+                        </h2>
+
+                        <p>
+                          Colors change independently. Your selected
+                          template layout stays the same.
+                        </p>
+                      </div>
+
+                      <span className="cv-color-selected">
+                        {colorPalettes[selectedPalette].name}
+                      </span>
+                    </div>
+
+                    <div className="cv-palette-grid">
+                      {Object.entries(colorPalettes).map(
+                        ([id, palette]) => {
+                          const defaultColors =
+                            templateColors[selectedTemplate] ||
+                            templateColors.classic;
+
+                          const primary =
+                            palette.primary ||
+                            `rgb(${defaultColors.primary.join(",")})`;
+
+                          const accent =
+                            palette.accent ||
+                            `rgb(${defaultColors.accent.join(",")})`;
+
+                          return (
+                            <button
+                              type="button"
+                              key={id}
+                              className={`cv-palette-option ${
+                                selectedPalette === id
+                                  ? "selected"
+                                  : ""
+                              }`}
+                              onClick={() => setSelectedPalette(id)}
+                              aria-pressed={selectedPalette === id}
+                            >
+                              <span
+                                className="cv-palette-swatches"
+                                aria-hidden="true"
+                              >
+                                <i style={{ background: primary }} />
+                                <i style={{ background: accent }} />
+                              </span>
+
+                              <span>{palette.name}</span>
+
+                              {selectedPalette === id && (
+                                <span className="cv-palette-check">
+                                  ✓
+                                </span>
+                              )}
+                            </button>
+                          );
+                        }
+                      )}
+                    </div>
+                  </section>
+
+                  {/* CV WORKSPACE */}
+                  <div className="cv-workspace cv-workspace-redesigned">
+
+                    {/* CV EDITOR */}
+                    <section className="cv-editor-panel">
+                      <div className="cv-panel-heading">
+                        <p className="cv-eyebrow">
+                          YOUR INFORMATION
+                        </p>
+
+                        <h2>Edit Your CV</h2>
+
+                        <p>
+                          Enter your details to update the live preview.
+                        </p>
+                      </div>
+
+                      <div className="cv-form-grid">
+
+                        <div className="cv-form-field">
+                          <label htmlFor="fullName">Full Name</label>
+
+                          <input
+                            id="fullName"
+                            name="fullName"
+                            value={formData.fullName}
+                            onChange={handleChange}
+                            placeholder="Your full name"
+                          />
+                        </div>
+
+                        <div className="cv-form-field">
+                          <label htmlFor="jobTitle">
+                            Professional Title
+                          </label>
+
+                          <input
+                            id="jobTitle"
+                            name="jobTitle"
+                            value={formData.jobTitle}
+                            onChange={handleChange}
+                            placeholder="e.g. Web Developer"
+                          />
+                        </div>
+
+                        <div className="cv-form-field">
+                          <label htmlFor="email">Email</label>
+
+                          <input
+                            id="email"
+                            name="email"
+                            type="email"
+                            value={formData.email}
+                            onChange={handleChange}
+                            placeholder="your@email.com"
+                          />
+                        </div>
+
+                        <div className="cv-form-field">
+                          <label htmlFor="phone">Phone</label>
+
+                          <input
+                            id="phone"
+                            name="phone"
+                            value={formData.phone}
+                            onChange={handleChange}
+                            placeholder="Your phone number"
+                          />
+                        </div>
+
+                        <div className="cv-form-field">
+                          <label htmlFor="location">Location</label>
+
+                          <input
+                            id="location"
+                            name="location"
+                            value={formData.location}
+                            onChange={handleChange}
+                            placeholder="City, Country"
+                          />
+                        </div>
+
+                        <div className="cv-form-field">
+                          <label htmlFor="linkedin">LinkedIn URL</label>
+
+                          <input
+                            id="linkedin"
+                            name="linkedin"
+                            value={formData.linkedin}
+                            onChange={handleChange}
+                            placeholder="LinkedIn profile URL"
+                          />
+                        </div>
+
+                        <div className="cv-form-field">
+                          <label htmlFor="portfolio">
+                            Portfolio / GitHub
+                          </label>
+
+                          <input
+                            id="portfolio"
+                            name="portfolio"
+                            value={formData.portfolio}
+                            onChange={handleChange}
+                            placeholder="Portfolio or GitHub URL"
+                          />
+                        </div>
+
+                        <div className="cv-form-field cv-form-field-full">
+                          <label>Professional Summary</label>
+
+                          <RichTextField
+                            value={formData.summary}
+                            onChange={(html) =>
+                              handleRichTextChange("summary", html)
+                            }
+                            placeholder="Write your professional summary..."
+                          />
+                        </div>
+
+                        <div className="cv-form-field cv-form-field-full">
+                          <label>Education</label>
+
+                          <RichTextField
+                            value={formData.education}
+                            onChange={(html) =>
+                              handleRichTextChange("education", html)
+                            }
+                            placeholder="Add your education details..."
+                          />
+                        </div>
+
+                        <div className="cv-form-field cv-form-field-full">
+                          <label>Experience & Internships</label>
+
+                          <RichTextField
+                            value={formData.experience}
+                            onChange={(html) =>
+                              handleRichTextChange("experience", html)
+                            }
+                            placeholder="Add your experience and internships..."
+                          />
+                        </div>
+
+                        <div className="cv-form-field cv-form-field-full">
+                          <label htmlFor="skills">
+                            Technical Skills
+                          </label>
+
+                          <textarea
+                            id="skills"
+                            name="skills"
+                            value={formData.skills}
+                            onChange={handleChange}
+                            placeholder="React, JavaScript, Node.js, CSS..."
+                            rows={4}
+                          />
+
+                          <small>
+                            Separate skills with commas.
+                          </small>
+                        </div>
+
+                        <div className="cv-form-field cv-form-field-full">
+                          <label>Projects</label>
+
+                          <RichTextField
+                            value={formData.projects}
+                            onChange={(html) =>
+                              handleRichTextChange("projects", html)
+                            }
+                            placeholder="Describe your projects..."
+                          />
+                        </div>
+
+                      </div>
+                    </section>
+
+                    {/* LIVE CV PREVIEW */}
+                    <section className="cv-preview-panel">
+                      <div className="cv-preview-panel-heading">
+                        <div>
+                          <p className="cv-eyebrow">LIVE PREVIEW</p>
+
+                          <h2>Your CV Sample</h2>
+
+                          <p>
+                            {selectedTemplateName}
+                          </p>
+                        </div>
+
+                        <span className="cv-save-status">
+                          {saved ? "Saved" : "Auto-save enabled"}
+                        </span>
+                      </div>
+
+                      <article
+                        className={`cv-preview-document cv-preview-${selectedTemplate}`}
+                        style={{
+                          "--cv-primary": primaryColor,
+                          "--cv-accent": accentColor,
+                        }}
+                      >
+
+                        {selectedTemplate === "teal" ? (
+                          <div className="cv-preview-teal-layout">
+
+                            <aside className="cv-preview-sidebar">
+                              <h2>
+                                {formData.fullName || "Your Name"}
+                              </h2>
+
+                              <p>
+                                {formData.jobTitle || "Professional Title"}
+                              </p>
+
+                              {renderContacts(
+                                "cv-preview-sidebar-contact"
+                              )}
+
+                              {renderSkills()}
+                            </aside>
+
+                            <div className="cv-preview-main">
+                              {renderPreviewSection(
+                                "Professional Summary",
+                                formData.summary,
+                                "summary"
+                              )}
+
+                              {renderStandardSections()}
                             </div>
-                            <i className="cv-thumb-section" />
-                            <i />
-                            <i />
-                            <i className="cv-thumb-section" />
-                            <i />
+
                           </div>
                         ) : (
-                          <div className="cv-thumb-standard-layout">
-                            <i className="cv-thumb-header" />
-                            <i className="cv-thumb-title" />
-                            <i className="cv-thumb-line short" />
-                            <i className="cv-thumb-section" />
-                            <i />
-                            <i className="cv-thumb-line medium" />
-                            <i className="cv-thumb-section" />
-                            <i />
-                            <i className="cv-thumb-line short" />
-                          </div>
+                          <>
+                            <header className="cv-preview-header">
+                              <h2>
+                                {formData.fullName || "Your Name"}
+                              </h2>
+
+                              <p>
+                                {formData.jobTitle || "Professional Title"}
+                              </p>
+
+                              {renderContacts()}
+                            </header>
+
+                            <div className="cv-preview-body">
+                              {renderPreviewSection(
+                                "Professional Summary",
+                                formData.summary,
+                                "summary"
+                              )}
+
+                              {selectedTemplate === "developer" ||
+                              selectedTemplate === "software" ? (
+                                <>
+                                  {renderSkills({ chips: true })}
+
+                                  {renderStandardSections({
+                                    developer: true,
+                                  })}
+                                </>
+                              ) : selectedTemplate === "graduate" ? (
+                                <>
+                                  {renderStandardSections({
+                                    graduate: true,
+                                  })}
+
+                                  {renderSkills()}
+                                </>
+                              ) : (
+                                <>
+                                  {renderStandardSections()}
+
+                                  {renderSkills()}
+                                </>
+                              )}
+                            </div>
+                          </>
                         )}
-                      </div>
 
-                      <span className="cv-template-card-name">{template.name}</span>
-                      <span className="cv-template-card-description">
-                        {template.description}
-                      </span>
-                      <span className="cv-template-card-action">
-                        {selectedTemplate === template.id
-                          ? "✓ Selected"
-                          : "Use this template"}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </section>
+                      </article>
 
-              <section className="cv-color-section" aria-labelledby="cv-color-heading">
-                <div className="cv-color-heading">
-                  <div>
-                    <p className="cv-eyebrow">PERSONALIZE COLORS</p>
-                    <h2 id="cv-color-heading">Choose a Color Theme</h2>
-                    <p>Colors change independently. Your selected template layout stays the same.</p>
-                  </div>
-                  <span className="cv-color-selected">{colorPalettes[selectedPalette].name}</span>
-                </div>
-                <div className="cv-palette-grid">
-                  {Object.entries(colorPalettes).map(([id, palette]) => {
-                    const defaultColors = templateColors[selectedTemplate] || templateColors.classic;
-                    const primary = palette.primary || `rgb(${defaultColors.primary.join(",")})`;
-                    const accent = palette.accent || `rgb(${defaultColors.accent.join(",")})`;
-                    return (
+                      {error && (
+                        <div
+                          className="cv-error-message"
+                          role="alert"
+                        >
+                          {error}
+                        </div>
+                      )}
+
                       <button
                         type="button"
-                        key={id}
-                        className={`cv-palette-option ${selectedPalette === id ? "selected" : ""}`}
-                        onClick={() => setSelectedPalette(id)}
-                        aria-pressed={selectedPalette === id}
+                        className="cv-download-button"
+                        onClick={downloadPDF}
                       >
-                        <span className="cv-palette-swatches" aria-hidden="true">
-                          <i style={{ background: primary }} />
-                          <i style={{ background: accent }} />
-                        </span>
-                        <span>{palette.name}</span>
-                        {selectedPalette === id && <span className="cv-palette-check">✓</span>}
+                        Download CV as PDF
                       </button>
-                    );
-                  })}
-                </div>
-              </section>
+                    </section>
 
-              <div className="cv-workspace cv-workspace-redesigned">
-                <section className="cv-editor cv-editor-redesigned">
-                  <div className="cv-panel-heading">
-                    <div>
-                      <p className="cv-eyebrow">STEP 1</p>
-                      <h2>Your Information</h2>
-                    </div>
-                    <span className="cv-save-status" role="status">
-                      {saved ? "Draft saved" : "Auto-save enabled"}
-                    </span>
                   </div>
-
-                  <p className="cv-helper">
-                    Your profile details are prefilled where available.
-                    Edit any field to personalize your CV.
-                  </p>
-
-                  <form onSubmit={(event) => event.preventDefault()}>
-                    <div className="cv-form-grid">
-                      <div className="cv-field">
-                        <label htmlFor="cv-fullName">Full Name</label>
-                        <input
-                          id="cv-fullName"
-                          name="fullName"
-                          value={formData.fullName}
-                          onChange={handleChange}
-                          placeholder="Your full name"
-                          maxLength={100}
-                        />
-                      </div>
-
-                      <div className="cv-field">
-                        <label htmlFor="cv-jobTitle">Target Job Title</label>
-                        <input
-                          id="cv-jobTitle"
-                          name="jobTitle"
-                          value={formData.jobTitle}
-                          onChange={handleChange}
-                          placeholder="e.g. Frontend Developer"
-                          maxLength={100}
-                        />
-                      </div>
-
-                      <div className="cv-field">
-                        <label htmlFor="cv-email">Email</label>
-                        <input
-                          id="cv-email"
-                          name="email"
-                          type="email"
-                          value={formData.email}
-                          onChange={handleChange}
-                          placeholder="you@example.com"
-                          maxLength={150}
-                        />
-                      </div>
-
-                      <div className="cv-field">
-                        <label htmlFor="cv-phone">Phone</label>
-                        <input
-                          id="cv-phone"
-                          name="phone"
-                          type="tel"
-                          value={formData.phone}
-                          onChange={handleChange}
-                          placeholder="Your contact number"
-                          maxLength={40}
-                        />
-                      </div>
-
-                      <div className="cv-field">
-                        <label htmlFor="cv-location">Location</label>
-                        <input
-                          id="cv-location"
-                          name="location"
-                          value={formData.location}
-                          onChange={handleChange}
-                          placeholder="City, Country"
-                          maxLength={100}
-                        />
-                      </div>
-
-                      <div className="cv-field">
-                        <label htmlFor="cv-linkedin">LinkedIn URL</label>
-                        <input
-                          id="cv-linkedin"
-                          name="linkedin"
-                          value={formData.linkedin}
-                          onChange={handleChange}
-                          placeholder="linkedin.com/in/yourname"
-                          maxLength={200}
-                        />
-                      </div>
-
-                      <div className="cv-field cv-field-full">
-                        <label htmlFor="cv-portfolio">Portfolio / GitHub URL</label>
-                        <input
-                          id="cv-portfolio"
-                          name="portfolio"
-                          value={formData.portfolio}
-                          onChange={handleChange}
-                          placeholder="Your portfolio or GitHub link"
-                          maxLength={200}
-                        />
-                      </div>
-
-                      <div className="cv-field cv-field-full">
-                        <label>Professional Summary</label>
-                        <RichTextField
-                          value={formData.summary}
-                          placeholder="Write your professional summary"
-                          onChange={(html) => handleRichTextChange("summary", html)}
-                        />
-                      </div>
-
-                      <div className="cv-field cv-field-full">
-                        <label>Education</label>
-                        <RichTextField
-                          value={formData.education}
-                          placeholder="Qualifications, institutions, and dates"
-                          onChange={(html) => handleRichTextChange("education", html)}
-                        />
-                      </div>
-
-                      <div className="cv-field cv-field-full">
-                        <label>Experience & Internships</label>
-                        <RichTextField
-                          value={formData.experience}
-                          placeholder="Responsibilities and achievements"
-                          onChange={(html) => handleRichTextChange("experience", html)}
-                        />
-                      </div>
-
-                      <div className="cv-field cv-field-full">
-                        <label htmlFor="cv-skills">Skills (separate with commas)</label>
-                        <textarea
-                          id="cv-skills"
-                          name="skills"
-                          value={formData.skills}
-                          onChange={handleChange}
-                          placeholder="HTML, CSS, JavaScript, React, Node.js, SQL"
-                          rows={3}
-                          maxLength={1500}
-                        />
-                      </div>
-
-                      <div className="cv-field cv-field-full">
-                        <label>Projects</label>
-                        <RichTextField
-                          value={formData.projects}
-                          placeholder="Project details, your contribution, and technologies"
-                          onChange={(html) => handleRichTextChange("projects", html)}
-                        />
-                      </div>
-                    </div>
-                  </form>
-
-                  {error && <p className="cv-error" role="alert">{error}</p>}
-
-                  <div className="cv-editor-actions">
-                    <button
-                      type="button"
-                      className="cv-download-button"
-                      onClick={downloadPDF}
-                    >
-                      Download CV as PDF ↓
-                    </button>
-                  </div>
-                </section>
-
-                <section className="cv-preview-panel cv-preview-redesigned">
-                  <div className="cv-preview-toolbar">
-                    <div>
-                      <p className="cv-eyebrow">STEP 2</p>
-                      <h2>Live Preview</h2>
-                    </div>
-                    <span className="cv-template-label">{selectedTemplateName}</span>
-                  </div>
-
-                  <article
-                    className={`cv-document cv-document-${selectedTemplate}`}
-                    style={selectedPalette !== "default" ? {
-                      "--cv-primary": colorPalettes[selectedPalette].primary,
-                      "--cv-accent": colorPalettes[selectedPalette].accent,
-                    } : undefined}
-                  >
-                    {selectedTemplate === "teal" ? (
-                      <div className="cv-document-teal-layout">
-                        <aside className="cv-document-sidebar">
-                          <header className="cv-document-header">
-                            <h2>{formData.fullName || "Your Name"}</h2>
-                            {formData.jobTitle && (
-                              <p className="cv-document-job">{formData.jobTitle}</p>
-                            )}
-                          </header>
-
-                          <section className="cv-sidebar-section">
-                            <h3>Contact</h3>
-                            {renderContacts("cv-contact-sidebar")}
-                          </section>
-
-                          {renderSkills({ chips: false })}
-                        </aside>
-
-                        <div className="cv-document-main">
-                          {renderPreviewSection(
-                            "Professional Summary",
-                            formData.summary,
-                            "summary"
-                          )}
-                          {renderPreviewSection(
-                            "Experience & Internships",
-                            formData.experience,
-                            "experience"
-                          )}
-                          {renderPreviewSection(
-                            "Education",
-                            formData.education,
-                            "education"
-                          )}
-                          {renderPreviewSection("Projects", formData.projects, "projects")}
-                        </div>
-                      </div>
-                    ) : selectedTemplate === "ats" ? (
-                      <>
-                        <header className="cv-document-header">
-                          <h2>{formData.fullName || "Your Name"}</h2>
-                          {formData.jobTitle && <p className="cv-document-job">{formData.jobTitle}</p>}
-                        </header>
-                        {renderContacts()}
-                        {renderPreviewSection("Professional Summary", formData.summary, "summary")}
-                        {renderPreviewSection("Experience & Internships", formData.experience, "experience")}
-                        {renderPreviewSection("Education", formData.education, "education")}
-                        {renderSkills()}
-                        {renderPreviewSection("Projects", formData.projects, "projects")}
-                      </>
-                    ) : selectedTemplate === "graduate" ? (
-                      <>
-                        <header className="cv-document-header">
-                          <h2>{formData.fullName || "Your Name"}</h2>
-                          {formData.jobTitle && <p className="cv-document-job">{formData.jobTitle}</p>}
-                        </header>
-                        {renderContacts()}
-                        {renderPreviewSection("Professional Summary", formData.summary, "summary")}
-                        {renderPreviewSection("Education", formData.education, "education")}
-                        {renderPreviewSection("Projects", formData.projects, "projects")}
-                        {renderSkills()}
-                        {renderPreviewSection("Experience & Internships", formData.experience, "experience")}
-                      </>
-                    ) : selectedTemplate === "software" ? (
-                      <>
-                        <header className="cv-document-header">
-                          <p className="cv-developer-kicker">SOFTWARE ENGINEER</p>
-                          <h2>{formData.fullName || "Your Name"}</h2>
-                          {formData.jobTitle && <p className="cv-document-job">{formData.jobTitle}</p>}
-                        </header>
-                        {renderContacts()}
-                        {renderPreviewSection("Professional Summary", formData.summary, "summary")}
-                        {renderSkills({ chips: true })}
-                        {renderStandardSections({ developer: true })}
-                      </>
-                    ) : selectedTemplate === "minimal" ? (
-                      <>
-                        <header className="cv-document-header">
-                          <h2>{formData.fullName || "Your Name"}</h2>
-                          {formData.jobTitle && (
-                            <p className="cv-document-job">{formData.jobTitle}</p>
-                          )}
-                        </header>
-                        {renderContacts()}
-                        {renderPreviewSection(
-                          "Professional Summary",
-                          formData.summary,
-                          "summary"
-                        )}
-                        {renderPreviewSection("Education", formData.education, "education")}
-                        {renderPreviewSection(
-                          "Experience & Internships",
-                          formData.experience,
-                          "experience"
-                        )}
-                        {renderSkills()}
-                        {renderPreviewSection("Projects", formData.projects, "projects")}
-                      </>
-                    ) : selectedTemplate === "developer" ? (
-                      <>
-                        <header className="cv-document-header">
-                          <p className="cv-developer-kicker">DEVELOPER PROFILE</p>
-                          <h2>{formData.fullName || "Your Name"}</h2>
-                          {formData.jobTitle && (
-                            <p className="cv-document-job">{formData.jobTitle}</p>
-                          )}
-                        </header>
-                        {renderContacts()}
-                        {renderPreviewSection(
-                          "Professional Summary",
-                          formData.summary,
-                          "summary"
-                        )}
-                        {renderSkills({ chips: true })}
-                        {renderStandardSections({ developer: true })}
-                      </>
-                    ) : (
-                      <>
-                        <header className="cv-document-header">
-                          <h2>{formData.fullName || "Your Name"}</h2>
-                          {formData.jobTitle && (
-                            <p className="cv-document-job">{formData.jobTitle}</p>
-                          )}
-                        </header>
-                        {renderContacts()}
-                        {renderPreviewSection(
-                          "Professional Summary",
-                          formData.summary,
-                          "summary"
-                        )}
-                        {renderStandardSections()}
-                        {renderSkills()}
-                      </>
-                    )}
-
-                    {!formData.summary &&
-                      !formData.education &&
-                      !formData.experience &&
-                      !formData.skills &&
-                      !formData.projects && (
-                        <p className="cv-preview-empty">
-                          Your CV sections will appear here as you complete the form.
-                        </p>
-                      )}
-                  </article>
-
-                  <p className="cv-preview-note">
-                    The selected template controls the PDF layout and section order.
-                    Review the downloaded file before sending it to an employer.
-                  </p>
-                </section>
-              </div>
+                </>
+              )}
             </>
+          ) : (
+            /* AI PORTFOLIO BUILDER */
+           
+
+<section className="portfolio-placeholder">
+  <div className="portfolio-builder-header">
+    <div>
+      <p className="cv-eyebrow">BUILD YOUR ONLINE PRESENCE</p>
+      <h2>AI Portfolio Builder</h2>
+      <p>
+        Generate a professional personal website using your existing CV information.
+      </p>
+    </div>
+
+    <button
+      type="button"
+      className="cv-download-button"
+      onClick={handleGeneratePortfolio}
+      disabled={portfolioLoading}
+    >
+      {portfolioLoading
+        ? "Generating Portfolio..."
+        : portfolioData
+          ? "Regenerate Portfolio"
+          : "Generate My Portfolio"}
+    </button>
+  </div>
+
+  {/* Portfolio Editor */}
+  {portfolioData && (
+    <div className="portfolio-editor">
+      <div className="portfolio-editor-heading">
+        <div>
+          <p className="cv-eyebrow">CUSTOMIZE YOUR WEBSITE</p>
+          <h3>Edit Your Portfolio</h3>
+          <p>Update your information before downloading your website.</p>
+        </div>
+
+        <button
+          type="button"
+          className="cv-download-button"
+          onClick={() => setPortfolioEditMode(!portfolioEditMode)}
+        >
+          {portfolioEditMode ? "Done Editing" : "Edit Portfolio"}
+        </button>
+      </div>
+
+      {portfolioEditMode && (
+        <div className="portfolio-edit-form">
+          <div className="cv-form-field">
+            <label>Full Name</label>
+            <input
+              value={portfolioData.name || ""}
+              onChange={(e) =>
+                setPortfolioData({
+                  ...portfolioData,
+                  name: e.target.value,
+                })
+              }
+            />
+          </div>
+
+          <div className="cv-form-field">
+            <label>Professional Title</label>
+            <input
+              value={portfolioData.title || ""}
+              onChange={(e) =>
+                setPortfolioData({
+                  ...portfolioData,
+                  title: e.target.value,
+                })
+              }
+            />
+          </div>
+
+          <div className="cv-form-field">
+            <label>Tagline</label>
+            <textarea
+              value={portfolioData.tagline || ""}
+              onChange={(e) =>
+                setPortfolioData({
+                  ...portfolioData,
+                  tagline: e.target.value,
+                })
+              }
+            />
+          </div>
+
+          <div className="cv-form-field">
+            <label>About Me</label>
+            <textarea
+              rows="5"
+              value={portfolioData.about || ""}
+              onChange={(e) =>
+                setPortfolioData({
+                  ...portfolioData,
+                  about: e.target.value,
+                })
+              }
+            />
+          </div>
+
+          <div className="cv-form-field">
+            <label>Skills (Write one skill per line)</label>
+            <textarea
+              rows="5"
+              value={(portfolioData.skills || [])
+                .map((skill) =>
+                  typeof skill === "string"
+                    ? skill
+                    : skill?.name || skill?.title || ""
+                )
+                .join("\n")}
+              onChange={(e) =>
+                setPortfolioData({
+                  ...portfolioData,
+                  skills: e.target.value
+                    .split("\n")
+                    .map((skill) => skill.trim())
+                    .filter(Boolean),
+                })
+              }
+            />
+          </div>
+
+          <div className="cv-form-field">
+            <label>Email</label>
+            <input
+              type="email"
+              value={portfolioData.contact?.email || ""}
+              onChange={(e) =>
+                setPortfolioData({
+                  ...portfolioData,
+                  contact: {
+                    ...portfolioData.contact,
+                    email: e.target.value,
+                  },
+                })
+              }
+            />
+          </div>
+
+          <div className="cv-form-field">
+            <label>Phone</label>
+            <input
+              value={portfolioData.contact?.phone || ""}
+              onChange={(e) =>
+                setPortfolioData({
+                  ...portfolioData,
+                  contact: {
+                    ...portfolioData.contact,
+                    phone: e.target.value,
+                  },
+                })
+              }
+            />
+          </div>
+
+          <div className="cv-form-field">
+            <label>Location</label>
+            <input
+              value={portfolioData.contact?.location || ""}
+              onChange={(e) =>
+                setPortfolioData({
+                  ...portfolioData,
+                  contact: {
+                    ...portfolioData.contact,
+                    location: e.target.value,
+                  },
+                })
+              }
+            />
+          </div>
+
+          <div className="cv-form-field">
+            <label>LinkedIn URL</label>
+            <input
+              value={portfolioData.contact?.linkedin || ""}
+              onChange={(e) =>
+                setPortfolioData({
+                  ...portfolioData,
+                  contact: {
+                    ...portfolioData.contact,
+                    linkedin: e.target.value,
+                  },
+                })
+              }
+            />
+          </div>
+
+          <div className="cv-form-field">
+            <label>Website</label>
+            <input
+              value={portfolioData.contact?.website || ""}
+              onChange={(e) =>
+                setPortfolioData({
+                  ...portfolioData,
+                  contact: {
+                    ...portfolioData.contact,
+                    website: e.target.value,
+                  },
+                })
+              }
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  )}
+
+  {portfolioError && (
+    <div className="cv-error-message" role="alert">
+      {portfolioError}
+    </div>
+  )}
+
+  {!portfolioData && !portfolioLoading && (
+    <div className="portfolio-placeholder-content">
+      <div>
+        <span>01</span>
+        <h3>Personal Information</h3>
+        <p>Use your existing CV details and professional introduction.</p>
+      </div>
+
+      <div>
+        <span>02</span>
+        <h3>Skills & Projects</h3>
+        <p>Showcase your technical skills and completed projects.</p>
+      </div>
+
+      <div>
+        <span>03</span>
+        <h3>AI Generation</h3>
+        <p>Generate your personalized portfolio website with AI.</p>
+      </div>
+    </div>
+  )}
+
+  {/* Portfolio Preview */}
+  {portfolioData && !portfolioEditMode && (
+    <div className="portfolio-preview">
+      <div className="portfolio-download-actions">
+  <button
+    type="button"
+    className="cv-download-button"
+    onClick={handleDownloadPortfolio}
+  >
+    Download Portfolio (HTML)
+  </button>
+</div>
+      <header className="portfolio-hero">
+        <nav className="portfolio-navbar">
+          <strong>{portfolioData.name || "My Portfolio"}</strong>
+
+          <div>
+            <a href="#portfolio-about">About</a>
+            <a href="#portfolio-skills">Skills</a>
+            <a href="#portfolio-projects">Projects</a>
+            <a href="#portfolio-contact">Contact</a>
+          </div>
+        </nav>
+
+        <div className="portfolio-hero-content">
+          <p>HELLO, I'M</p>
+          <h1>{portfolioData.name || "Your Name"}</h1>
+          <h2>{portfolioData.title || "Professional Title"}</h2>
+          <p>{portfolioData.tagline || ""}</p>
+          <a href="#portfolio-projects">Explore My Work</a>
+        </div>
+      </header>
+
+      <section id="portfolio-about" className="portfolio-section">
+        <p className="cv-eyebrow">GET TO KNOW ME</p>
+        <h2>About Me</h2>
+        <p>{portfolioData.about || ""}</p>
+      </section>
+
+      <section id="portfolio-skills" className="portfolio-section">
+        <p className="cv-eyebrow">WHAT I WORK WITH</p>
+        <h2>My Skills</h2>
+
+        <div className="portfolio-skills-list">
+          {Array.isArray(portfolioData.skills) &&
+            portfolioData.skills.map((skill, index) => (
+              <span key={index}>
+                {typeof skill === "string"
+                  ? skill
+                  : skill?.name || skill?.title || ""}
+              </span>
+            ))}
+        </div>
+      </section>
+
+      <section id="portfolio-projects" className="portfolio-section">
+        <p className="cv-eyebrow">MY WORK</p>
+        <h2>Featured Projects</h2>
+
+        <div className="portfolio-cards">
+          {Array.isArray(portfolioData.projects) &&
+            portfolioData.projects.map((project, index) => (
+              <div className="portfolio-item" key={index}>
+                <h3>
+                  {typeof project === "string"
+                    ? project
+                    : project?.title || project?.name || "Project"}
+                </h3>
+
+                {typeof project === "object" && project !== null && (
+                  <p>
+                    {project.description || project.details || ""}
+                  </p>
+                )}
+              </div>
+            ))}
+        </div>
+      </section>
+
+      <section className="portfolio-section">
+        <p className="cv-eyebrow">MY JOURNEY</p>
+        <h2>Experience</h2>
+
+        <div className="portfolio-cards">
+          {Array.isArray(portfolioData.experience) &&
+            portfolioData.experience.map((item, index) => (
+              <div className="portfolio-item" key={index}>
+                <h3>
+                  {typeof item === "string"
+                    ? item
+                    : item?.role ||
+                      item?.title ||
+                      item?.position ||
+                      "Experience"}
+                </h3>
+
+                {typeof item === "object" && item !== null && (
+                  <p>{item.description || item.company || ""}</p>
+                )}
+              </div>
+            ))}
+        </div>
+      </section>
+
+      <section className="portfolio-section">
+        <p className="cv-eyebrow">MY EDUCATION</p>
+        <h2>Education</h2>
+
+        <div className="portfolio-cards">
+          {Array.isArray(portfolioData.education) &&
+            portfolioData.education.map((item, index) => (
+              <div className="portfolio-item" key={index}>
+                <h3>
+                  {typeof item === "string"
+                    ? item
+                    : item?.degree ||
+                      item?.title ||
+                      item?.name ||
+                      "Education"}
+                </h3>
+
+                {typeof item === "object" && item !== null && (
+                  <p>
+                    {item.institution || item.description || ""}
+                  </p>
+                )}
+              </div>
+            ))}
+        </div>
+      </section>
+
+      <section
+        id="portfolio-contact"
+        className="portfolio-section portfolio-contact"
+      >
+        <p className="cv-eyebrow">LET'S CONNECT</p>
+        <h2>Contact Me</h2>
+
+        {portfolioData.contact?.email && (
+          <p>Email: {portfolioData.contact.email}</p>
+        )}
+
+        {portfolioData.contact?.phone && (
+          <p>Phone: {portfolioData.contact.phone}</p>
+        )}
+
+        {portfolioData.contact?.location && (
+          <p>Location: {portfolioData.contact.location}</p>
+        )}
+
+        {portfolioData.contact?.linkedin && (
+          <p>LinkedIn: {portfolioData.contact.linkedin}</p>
+        )}
+
+        {portfolioData.contact?.website && (
+          <p>Website: {portfolioData.contact.website}</p>
+        )}
+      </section>
+    </div>
+  )}
+</section>
+
+
           )}
+
         </div>
       </main>
     </>
