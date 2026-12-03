@@ -701,7 +701,8 @@ async function handleGeneratePortfolio() {
       );
     }
 
-    setPortfolioData(response.data);
+   setPortfolioData(response.data);
+setPortfolioEditMode(false);
   } catch (error) {
     console.error("Portfolio generation failed:", error);
 
@@ -2013,8 +2014,8 @@ async function handleGeneratePortfolio() {
   )}
 
   {/* Portfolio Preview */}
-  {portfolioData && !portfolioEditMode && (
-    <div className="portfolio-preview">
+ {portfolioData && (
+  <div className="portfolio-preview">
       <div className="portfolio-download-actions">
   <button
     type="button"
