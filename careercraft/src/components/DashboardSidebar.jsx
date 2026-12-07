@@ -10,15 +10,16 @@ const navigation = [
       { label: "Career Profile", path: "/profile", icon: "◎" },
     ],
   },
-  {
-    title: "CAREER TOOLS",
-    items: [
-      { label: "Skill Gap Analyzer", path: "/skill-gap", icon: "◈" },
-      { label: "Job Analyzer", path: "/job-analyzer", icon: "⌕" },
-      { label: "Career Roadmap", path: "/roadmap", icon: "↗" },
-      { label: "Job Applications", path: "/job-applications", icon: "▤" },
-    ],
-  },
+ {
+  title: "CAREER TOOLS",
+  items: [
+    { label: "Skill Gap Analyzer", path: "/skill-gap", icon: "◈" },
+    { label: "Job Analyzer", path: "/job-analyzer", icon: "⌕" },
+    { label: "Career Roadmap", path: "/roadmap", icon: "↗" },
+    { label: "Find Jobs", path: "/find-jobs", icon: "⌕" },
+    { label: "My Applications", path: "/job-applications", icon: "▤" },
+  ],
+},
   {
     title: "RESUME & GROWTH",
     items: [

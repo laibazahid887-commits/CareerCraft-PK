@@ -13,6 +13,7 @@ const jobApplicationRoutes = require("./routes/jobApplicationRoutes");
 const resumeRoutes = require("./routes/resumeRoutes");
 const interviewRoutes = require("./routes/interviewRoutes");
 const portfolioRoutes = require("./routes/portfolioRoutes");
+const jobSearchRoutes = require("./routes/jobSearchRoutes");
 
 // Configure allowed origins for CORS
 const allowedOrigins = [
@@ -60,6 +61,7 @@ app.use("/api/job-applications", jobApplicationRoutes);
 app.use("/api/resume", resumeRoutes);
 app.use("/api/interviews", interviewRoutes);
 app.use("/api/portfolio", portfolioRoutes);
+app.use("/api/jobs", jobSearchRoutes);
 app.get("/", (req, res) => {
   res.send("Welcome to CareerCraft PK Backend!");
 });

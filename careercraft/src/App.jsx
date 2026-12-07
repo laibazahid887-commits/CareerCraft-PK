@@ -22,6 +22,7 @@ import JobApplicationTracker from "./pages/JobApplicationTracker";
 import ResumeAnalyzer from "./pages/ResumeAnalyzer";
 import InterviewPreparation from "./pages/InterviewPreparation";
 import NotFound from "./pages/NotFound";
+import FindJobs from "./pages/FindJobs";
 
 function App() {
   return (
@@ -64,7 +65,7 @@ function App() {
 
           {/* Catch-all 404 Route */}
           <Route path="*" element={<NotFound />} />
-
+<Route path="/find-jobs" element={<FindJobs />} />
         </Routes>
       </AuthProvider>
     </BrowserRouter>

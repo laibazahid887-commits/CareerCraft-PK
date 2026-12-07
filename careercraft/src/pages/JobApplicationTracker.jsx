@@ -149,6 +149,7 @@ function JobApplicationTracker() {
   const [deletingId, setDeletingId] = useState(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [searchTerm, setSearchTerm] = useState("");
 
   const loadApplications = useCallback(async () => {
     setLoading(true);
@@ -184,10 +185,18 @@ function JobApplicationTracker() {
     ).length,
   };
 
-  const visibleApplications =
-    filter === "All"
-      ? applications
-      : applications.filter((app) => app.status === filter);
+ const visibleApplications = applications.filter((app) => {
+  const matchesStatus =
+    filter === "All" || app.status === filter;
+
+  const search = searchTerm.trim().toLowerCase();
+
+  const matchesSearch =
+    app.company_name?.toLowerCase().includes(search) ||
+    app.job_title?.toLowerCase().includes(search);
+
+  return matchesStatus && matchesSearch;
+});
 
   function openNewForm() {
     setEditingId(null);
@@ -616,21 +625,35 @@ function JobApplicationTracker() {
               <p>Manage opportunities and update their progress.</p>
             </div>
 
-            <label className="tracker-filter">
-              <span>Filter</span>
-              <select
-                value={filter}
-                onChange={(event) => setFilter(event.target.value)}
-              >
-                <option value="All">All statuses</option>
+           
+<div className="tracker-list-controls">
+  <label className="tracker-filter">
+    <span>Search</span>
+    <input
+      type="text"
+      placeholder="Search company or job title..."
+      value={searchTerm}
+      onChange={(event) => setSearchTerm(event.target.value)}
+    />
+  </label>
 
-                {STATUSES.map((status) => (
-                  <option key={status} value={status}>
-                    {status}
-                  </option>
-                ))}
-              </select>
-            </label>
+  <label className="tracker-filter">
+    <span>Filter</span>
+    <select
+      value={filter}
+      onChange={(event) => setFilter(event.target.value)}
+    >
+      <option value="All">All statuses</option>
+
+      {STATUSES.map((status) => (
+        <option key={status} value={status}>
+          {status}
+        </option>
+      ))}
+    </select>
+  </label>
+</div>
+
           </div>
 
           {loading ? (
