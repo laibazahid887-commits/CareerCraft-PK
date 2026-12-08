@@ -4,16 +4,18 @@ const { getAllJobs } = require("../services/jobSearchService");
 const getJobs = async (req, res) => {
   try {
     const page = Math.max(1, Number(req.query.page) || 1);
+    const remoteCursor = req.query.remoteCursor || null;
     const source = (req.query.source || "all").toLowerCase();
     const search = (req.query.search || "").trim().toLowerCase();
 
     const result = await getAllJobs({
       pakistanPage: page,
+      remoteCursor,
     });
 
     let jobs = result.jobs;
 
-    // Filter by job source
+    // Filter jobs by source
     if (source === "pakistan") {
       jobs = jobs.filter((job) => job.source === "SkillzDunya");
     } else if (source === "remote") {
@@ -25,7 +27,7 @@ const getJobs = async (req, res) => {
       });
     }
 
-    // Search within the jobs currently fetched from both APIs
+    // Search within the currently fetched jobs
     if (search) {
       jobs = jobs.filter((job) => {
         const searchableText = [
@@ -49,7 +51,15 @@ const getJobs = async (req, res) => {
       count: jobs.length,
       jobs,
       sources: result.sources,
-      pagination: result.pakistanPagination,
+
+      pagination: source === "remote"
+        ? null
+        : result.pakistanPagination,
+
+      paginationBySource: {
+        pakistan: result.pakistanPagination,
+        remote: result.remotePagination,
+      },
     });
   } catch (error) {
     console.error("Get jobs error:", error);

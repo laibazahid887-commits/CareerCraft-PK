@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { getProfile } from "../services/profileService";
+import { getApplications } from "../services/jobApplicationService";
 import { careerSkills, careerMatchers } from "../data/careersData";
 import "./Dashboard.css";
 
@@ -60,19 +61,6 @@ function readSavedSkills(careerKey) {
   }
 }
 
-function getRoadmapProgressKey(title, company, userId) {
-  const role = title || "general";
-  const organization = company || "any-company";
-  const baseSlug = [role, organization]
-    .join("_")
-    .toLowerCase()
-    .replace(/[^a-z0-9_-]+/g, "-");
-
-  return userId
-    ? `careerCraftRoadmapProgress_user_${userId}_${baseSlug}`
-    : `careerCraftRoadmapProgress_${baseSlug}`;
-}
-
 function readCompletedRoadmapSkills(title, company, userId) {
   try {
     const role = title || "general";
@@ -88,9 +76,11 @@ function readCompletedRoadmapSkills(title, company, userId) {
     const legacyKey = `careerCraftRoadmapProgress_${baseSlug}`;
 
     let saved = null;
+
     if (userKey) {
       saved = localStorage.getItem(userKey);
     }
+
     if (!saved) {
       saved = localStorage.getItem(legacyKey);
     }
@@ -148,34 +138,34 @@ function formatRelativeTime(timestamp) {
 
   const date = new Date(timestamp);
   const time = date.getTime();
+
   if (Number.isNaN(time)) return "Date unavailable";
 
   const now = Date.now();
   const diffInSeconds = Math.floor((now - time) / 1000);
 
-  if (diffInSeconds < 60) {
-    return "Just now";
-  }
+  if (diffInSeconds < 60) return "Just now";
 
   const diffInMinutes = Math.floor(diffInSeconds / 60);
+
   if (diffInMinutes < 60) {
     return diffInMinutes === 1 ? "1 minute ago" : `${diffInMinutes} minutes ago`;
   }
 
   const diffInHours = Math.floor(diffInMinutes / 60);
+
   if (diffInHours < 24) {
     return diffInHours === 1 ? "1 hour ago" : `${diffInHours} hours ago`;
   }
 
   const diffInDays = Math.floor(diffInHours / 24);
-  if (diffInDays === 1) {
-    return "Yesterday";
-  }
-  if (diffInDays < 7) {
-    return `${diffInDays} days ago`;
-  }
+
+  if (diffInDays === 1) return "Yesterday";
+
+  if (diffInDays < 7) return `${diffInDays} days ago`;
 
   const diffInWeeks = Math.floor(diffInDays / 7);
+
   if (diffInWeeks < 4) {
     return diffInWeeks === 1 ? "1 week ago" : `${diffInWeeks} weeks ago`;
   }
@@ -183,10 +173,9 @@ function formatRelativeTime(timestamp) {
   return date.toLocaleDateString(undefined, {
     month: "short",
     day: "numeric",
-    year:
-      date.getFullYear() !== new Date().getFullYear()
-        ? "numeric"
-        : undefined,
+    year: date.getFullYear() !== new Date().getFullYear()
+      ? "numeric"
+      : undefined,
   });
 }
 
@@ -274,6 +263,11 @@ function Dashboard() {
   const [profile, setProfile] = useState(emptyProfile);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  const [applications, setApplications] = useState([]);
+  const [applicationsLoading, setApplicationsLoading] = useState(true);
+  const [applicationsError, setApplicationsError] = useState("");
+
   const [activities, setActivities] = useState(readCareerActivities);
   const [showAllActivities, setShowAllActivities] = useState(false);
 
@@ -300,6 +294,30 @@ function Dashboard() {
   }, []);
 
   useEffect(() => {
+    async function loadApplicationStats() {
+      try {
+        setApplicationsLoading(true);
+        setApplicationsError("");
+
+        const response = await getApplications();
+
+        setApplications(
+          Array.isArray(response?.data) ? response.data : []
+        );
+      } catch (err) {
+        setApplicationsError(
+          err.response?.data?.message ||
+            "Unable to load your application statistics."
+        );
+      } finally {
+        setApplicationsLoading(false);
+      }
+    }
+
+    loadApplicationStats();
+  }, []);
+
+  useEffect(() => {
     function refreshActivities() {
       setActivities(readCareerActivities());
     }
@@ -322,6 +340,13 @@ function Dashboard() {
       setActivities(readCareerActivities());
     }
   }
+
+  const applicationStats = {
+    total: applications.length,
+    applied: applications.filter((app) => app.status === "Applied").length,
+    interviews: applications.filter((app) => app.status === "Interview").length,
+    offers: applications.filter((app) => app.status === "Offer").length,
+  };
 
   const profileFields = [
     profile.education_level,
@@ -438,515 +463,560 @@ function Dashboard() {
     };
   }
 
-  const firstName =
-    user?.full_name?.trim()?.split(/\s+/)[0] || "there";
+  const firstName = user?.full_name?.trim()?.split(/\s+/)[0] || "there";
 
   return (
-    <>
+    <main className="dashboard-page">
+      <div className="dashboard-container">
 
-      <main className="dashboard-page">
-        <div className="dashboard-container">
+        {/* Welcome hero */}
+        <section className="dashboard-hero">
+          <div className="dashboard-hero-content">
+            <span className="dashboard-eyebrow">
+              YOUR PERSONAL CAREER SPACE
+            </span>
 
-          {/* Welcome hero */}
-          <section className="dashboard-hero">
-            <div className="dashboard-hero-content">
-              <span className="dashboard-eyebrow">
-                YOUR PERSONAL CAREER SPACE
-              </span>
+            <h1>
+              Welcome back, <span>{firstName}!</span>
+            </h1>
 
-              <h1>
-                Welcome back, <span>{firstName}!</span>
-              </h1>
+            <p>
+              Your next opportunity starts with the progress you make
+              today. Keep learning, building, and moving forward.
+            </p>
+
+            <div className="dashboard-hero-actions">
+              <Link to="/profile" className="dashboard-primary-button">
+                View My Profile <span>→</span>
+              </Link>
+
+              <Link to="/careers" className="dashboard-secondary-link">
+                Explore Careers
+              </Link>
+            </div>
+
+            <div className="dashboard-hero-note">
+              <span className="dashboard-note-icon">✦</span>
+              <div>
+                <strong>Small steps create big careers.</strong>
+                <span>Stay consistent with your learning journey.</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="dashboard-hero-visual">
+            <div className="dashboard-career-preview">
+              <div className="dashboard-preview-top">
+                <span className="dashboard-preview-icon">✦</span>
+                <span className="dashboard-preview-status">
+                  CAREER SNAPSHOT
+                </span>
+              </div>
+
+              <span className="dashboard-preview-label">TARGET ROLE</span>
+
+              <h2>
+                {loading
+                  ? "Loading..."
+                  : profile.career_goal || "Set Career Goal"}
+              </h2>
 
               <p>
-                Your next opportunity starts with the progress you make
-                today. Keep learning, building, and moving forward.
+                {profile.experience_level
+                  ? `${profile.experience_level} Level`
+                  : "Journey in progress"}
               </p>
 
-              <div className="dashboard-hero-actions">
-                <Link to="/profile" className="dashboard-primary-button">
-                  View My Profile <span>→</span>
-                </Link>
+              <div className="dashboard-preview-divider" />
 
-                <Link  to="/careers" className="dashboard-secondary-link">
-                  Explore Careers
-                </Link>
+              <div className="dashboard-preview-progress-heading">
+                <span>Profile Readiness</span>
+                <strong>
+                  {loading ? "—" : `${completionPercentage}%`}
+                </strong>
               </div>
 
-              <div className="dashboard-hero-note">
-                <span className="dashboard-note-icon">✦</span>
-                <div>
-                  <strong>Small steps create big careers.</strong>
-                  <span>Stay consistent with your learning journey.</span>
-                </div>
+              <ProgressBar
+                percentage={loading ? 0 : completionPercentage}
+                label="Profile completion"
+              />
+
+              <div className="dashboard-preview-footer">
+                <span>{completedFields} of {profileFields.length} details added</span>
+                <Link to="/profile" className="dashboard-preview-link">
+                  Edit →
+                </Link>
               </div>
             </div>
+          </div>
+        </section>
 
-            <div className="dashboard-hero-visual">
-              <div className="dashboard-career-preview">
-                <div className="dashboard-preview-top">
-                  <span className="dashboard-preview-icon">✦</span>
-                  <span className="dashboard-preview-status">
-                    CAREER SNAPSHOT
-                  </span>
-                </div>
+        {error && (
+          <p className="dashboard-error" role="alert">{error}</p>
+        )}
 
-                <span className="dashboard-preview-label">
-                  TARGET ROLE
-                </span>
-
-                <h2>
-                  {loading
-                    ? "Loading..."
-                    : profile.career_goal || "Set Career Goal"}
-                </h2>
-
-                <p>
-                  {profile.experience_level
-                    ? `${profile.experience_level} Level`
-                    : "Journey in progress"}
-                </p>
-
-                <div className="dashboard-preview-divider" />
-
-                <div className="dashboard-preview-progress-heading">
-                  <span>Profile Readiness</span>
-                  <strong>
-                    {loading ? "—" : `${completionPercentage}%`}
-                  </strong>
-                </div>
-
-                <ProgressBar
-                  percentage={loading ? 0 : completionPercentage}
-                  label="Profile completion"
-                />
-
-                <div className="dashboard-preview-footer">
-                  <span>{completedFields} of {profileFields.length} details added</span>
-                  <Link to="/profile" className="dashboard-preview-link">
-                    Edit →
-                  </Link>
-                </div>
-              </div>
+        {/* Existing quick statistics */}
+        <section className="dashboard-stat-grid">
+          <article className="dashboard-stat-card">
+            <div className="dashboard-stat-icon stat-profile-icon">◎</div>
+            <div>
+              <span>Profile completion</span>
+              <strong>{loading ? "—" : `${completionPercentage}%`}</strong>
+              <small>Personal information</small>
             </div>
-          </section>
+          </article>
 
-          {error && (
+          <article className="dashboard-stat-card">
+            <div className="dashboard-stat-icon stat-skill-icon">✳</div>
+            <div>
+              <span>Career skills</span>
+              <strong>
+                {loading || !career ? "—" : `${selectedSkills.length}/${totalCareerSkills}`}
+              </strong>
+              <small>Self-assessed skills</small>
+            </div>
+          </article>
+
+          <article className="dashboard-stat-card">
+            <div className="dashboard-stat-icon stat-roadmap-icon">▤</div>
+            <div>
+              <span>Roadmap progress</span>
+              <strong>
+                {roadmapPercentage === null ? "—" : `${roadmapPercentage}%`}
+              </strong>
+              <small>
+                {latestRoadmap ? "Latest learning roadmap" : "No roadmap recorded"}
+              </small>
+            </div>
+          </article>
+
+          <article className="dashboard-stat-card">
+            <div className="dashboard-stat-icon stat-activity-icon">↗</div>
+            <div>
+              <span>Recent activities</span>
+              <strong>{activities.length}</strong>
+              <small>Career updates recorded</small>
+            </div>
+          </article>
+        </section>
+
+        {/* NEW: Job Application Overview */}
+        <section className="dashboard-main-section">
+          <div className="dashboard-section-heading">
+            <div>
+              <span className="dashboard-eyebrow">
+                YOUR JOB SEARCH
+              </span>
+              <h2>Job Application Overview</h2>
+              <p>Keep track of the opportunities you're pursuing.</p>
+            </div>
+
+            <Link to="/job-applications" className="dashboard-heading-link">
+              Manage applications →
+            </Link>
+          </div>
+
+          {applicationsError && (
             <p className="dashboard-error" role="alert">
-              {error}
+              {applicationsError}
             </p>
           )}
 
-          {/* Quick statistics */}
-          <section className="dashboard-stat-grid">
+          <div className="dashboard-stat-grid dashboard-application-grid">
             <article className="dashboard-stat-card">
-              <div className="dashboard-stat-icon stat-profile-icon">◎</div>
+              <div className="dashboard-stat-icon application-tool-icon">▣</div>
               <div>
-                <span>Profile completion</span>
-                <strong>{loading ? "—" : `${completionPercentage}%`}</strong>
-                <small>Personal information</small>
-              </div>
-            </article>
-
-            <article className="dashboard-stat-card">
-              <div className="dashboard-stat-icon stat-skill-icon">✳</div>
-              <div>
-                <span>Career skills</span>
+                <span>Total applications</span>
                 <strong>
-                  {loading || !career
-                    ? "—"
-                    : `${selectedSkills.length}/${totalCareerSkills}`}
+                  {applicationsLoading ? "—" : applicationStats.total}
                 </strong>
-                <small>Self-assessed skills</small>
+                <small>All tracked opportunities</small>
               </div>
             </article>
 
             <article className="dashboard-stat-card">
-              <div className="dashboard-stat-icon stat-roadmap-icon">▤</div>
+              <div className="dashboard-stat-icon stat-profile-icon">↗</div>
               <div>
-                <span>Roadmap progress</span>
+                <span>Applied</span>
                 <strong>
-                  {roadmapPercentage === null
-                    ? "—"
-                    : `${roadmapPercentage}%`}
+                  {applicationsLoading ? "—" : applicationStats.applied}
                 </strong>
-                <small>
-                  {latestRoadmap ? "Latest learning roadmap" : "No roadmap recorded"}
-                </small>
+                <small>Applications submitted</small>
               </div>
             </article>
 
             <article className="dashboard-stat-card">
-              <div className="dashboard-stat-icon stat-activity-icon">↗</div>
+              <div className="dashboard-stat-icon stat-roadmap-icon">◷</div>
               <div>
-                <span>Recent activities</span>
-                <strong>{activities.length}</strong>
-                <small>Career updates recorded</small>
+                <span>Interviews</span>
+                <strong>
+                  {applicationsLoading ? "—" : applicationStats.interviews}
+                </strong>
+                <small>Interview stage</small>
               </div>
             </article>
-          </section>
 
-          {/* Career progress */}
-          <section className="dashboard-main-section">
-            <div className="dashboard-section-heading">
+            <article className="dashboard-stat-card">
+              <div className="dashboard-stat-icon stat-skill-icon">✓</div>
               <div>
-                <span className="dashboard-eyebrow">
-                  YOUR LEARNING JOURNEY
-                </span>
-                <h2>Career Progress Overview</h2>
-                <p>Track your selected skills and latest learning roadmap.</p>
+                <span>Offers</span>
+                <strong>
+                  {applicationsLoading ? "—" : applicationStats.offers}
+                </strong>
+                <small>Offers received</small>
               </div>
+            </article>
+          </div>
+        </section>
 
-              <Link to="/skill-gap" className="dashboard-heading-link">
-                View all skills →
-              </Link>
+        {/* Career progress */}
+        <section className="dashboard-main-section">
+          <div className="dashboard-section-heading">
+            <div>
+              <span className="dashboard-eyebrow">YOUR LEARNING JOURNEY</span>
+              <h2>Career Progress Overview</h2>
+              <p>Track your selected skills and latest learning roadmap.</p>
             </div>
 
-            <div className="dashboard-progress-grid">
+            <Link to="/skill-gap" className="dashboard-heading-link">
+              View all skills →
+            </Link>
+          </div>
 
-              <article className="dashboard-feature-card dashboard-skills-card">
-                <div className="dashboard-feature-heading">
-                  <div className="dashboard-feature-icon skill-tool-icon">✳</div>
-                  <div>
-                    <span className="dashboard-card-label">SKILL DEVELOPMENT</span>
-                    <h3>Career Skills</h3>
-                  </div>
+          <div className="dashboard-progress-grid">
+            <article className="dashboard-feature-card dashboard-skills-card">
+              <div className="dashboard-feature-heading">
+                <div className="dashboard-feature-icon skill-tool-icon">✳</div>
+                <div>
+                  <span className="dashboard-card-label">SKILL DEVELOPMENT</span>
+                  <h3>Career Skills</h3>
                 </div>
+              </div>
 
-                {loading ? (
-                  <p>Loading your career information...</p>
-                ) : !career ? (
-                  <>
-                    <p>
-                      {profile.career_goal
-                        ? "Your career goal does not match a supported skill category yet."
-                        : "Set your career goal to see the skills relevant to your career."}
-                    </p>
-                    <Link to="/profile" className="dashboard-card-action">
-                      {profile.career_goal ? "Review career goal" : "Set career goal"} →
-                    </Link>
-                  </>
-                ) : (
-                  <>
-                    <div className="dashboard-feature-metric">
-                      <strong>{selectedSkills.length}</strong>
-                      <span>of {totalCareerSkills} skills selected</span>
-                    </div>
-
-                    <ProgressBar
-                      percentage={skillPercentage}
-                      label="Self-assessed career skill coverage"
-                    />
-
-                    <div className="dashboard-progress-caption">
-                      <span>Self-assessed coverage</span>
-                      <strong>{skillPercentage}%</strong>
-                    </div>
-
-                    <div className="dashboard-skill-preview">
-                      {career.skills.map((skill) => {
-                        const isSelected = selectedSkills.includes(skill);
-
-                        return (
-                          <span
-                            key={skill}
-                            className={isSelected ? "skill-chip skill-chip-selected" : "skill-chip"}
-                          >
-                            <span>{isSelected ? "✓" : "+"}</span>
-                            {skill}
-                          </span>
-                        );
-                      })}
-                    </div>
-
-                    <Link
-                      to={`/skill-gap?career=${careerKey}`}
-                      className="dashboard-card-action"
-                    >
-                      Review skill gaps →
-                    </Link>
-                  </>
-                )}
-              </article>
-
-              <article className="dashboard-feature-card dashboard-roadmap-card">
-                <div className="dashboard-feature-heading">
-                  <div className="dashboard-feature-icon roadmap-tool-icon">▤</div>
-                  <div>
-                    <span className="dashboard-card-label">LEARNING PLAN</span>
-                    <h3>Learning Roadmap</h3>
+              {loading ? (
+                <p>Loading your career information...</p>
+              ) : !career ? (
+                <>
+                  <p>
+                    {profile.career_goal
+                      ? "Your career goal does not match a supported skill category yet."
+                      : "Set your career goal to see the skills relevant to your career."}
+                  </p>
+                  <Link to="/profile" className="dashboard-card-action">
+                    {profile.career_goal ? "Review career goal" : "Set career goal"} →
+                  </Link>
+                </>
+              ) : (
+                <>
+                  <div className="dashboard-feature-metric">
+                    <strong>{selectedSkills.length}</strong>
+                    <span>of {totalCareerSkills} skills selected</span>
                   </div>
-                </div>
 
-                {!latestRoadmap ? (
-                  <>
-                    <div className="dashboard-empty-illustration">✧</div>
-                    <h4>Your roadmap is waiting</h4>
-                    <p>
-                      Analyze a job description to identify the skills you
-                      need and start building your learning plan.
-                    </p>
-                    <Link to="/job-analyzer" className="dashboard-card-action">
-                      Create a roadmap →
-                    </Link>
-                  </>
-                ) : (
-                  <>
-                    <span className="dashboard-roadmap-role">
-                      {roadmapTitle}
-                    </span>
+                  <ProgressBar
+                    percentage={skillPercentage}
+                    label="Self-assessed career skill coverage"
+                  />
 
-                    {roadmapCompany && (
-                      <p className="dashboard-roadmap-company">
-                        Company: {roadmapCompany}
-                      </p>
-                    )}
+                  <div className="dashboard-progress-caption">
+                    <span>Self-assessed coverage</span>
+                    <strong>{skillPercentage}%</strong>
+                  </div>
 
-                    <div className="dashboard-feature-metric">
-                      <strong>{completedRoadmapCount}</strong>
-                      <span>
-                        {roadmapTotal !== null
-                          ? `of ${roadmapTotal} steps completed`
-                          : "completed steps recorded"}
-                      </span>
-                    </div>
+                  <div className="dashboard-skill-preview">
+                    {career.skills.map((skill) => {
+                      const isSelected = selectedSkills.includes(skill);
 
-                    {roadmapPercentage !== null ? (
-                      <>
-                        <ProgressBar
-                          percentage={roadmapPercentage}
-                          label="Learning roadmap completion"
-                        />
-                        <div className="dashboard-progress-caption">
-                          <span>Roadmap completion</span>
-                          <strong>{roadmapPercentage}%</strong>
-                        </div>
-                      </>
-                    ) : (
-                      <p className="dashboard-roadmap-note">
-                        Total roadmap steps are currently unavailable.
-                      </p>
-                    )}
-
-                    <Link to="/roadmap" className="dashboard-card-action">
-                      Continue learning →
-                    </Link>
-                  </>
-                )}
-              </article>
-            </div>
-          </section>
-
-          {/* Career tools */}
-          <section className="dashboard-main-section">
-            <div className="dashboard-section-heading">
-              <div>
-                <span className="dashboard-eyebrow">TOOLS FOR YOUR FUTURE</span>
-                <h2>Your Career Workspace</h2>
-                <p>Everything you need to prepare for your next opportunity.</p>
-              </div>
-            </div>
-
-            <div className="dashboard-tools-grid">
-
-              <Link to="/skill-gap" className="dashboard-tool-card">
-                <div className="dashboard-tool-icon skill-tool-icon">✳</div>
-                <span className="dashboard-tool-number">01</span>
-                <h3>Skill Gap Analysis</h3>
-                <p>Discover the skills you already have and identify what you need to improve.</p>
-                <span className="dashboard-tool-link">Explore skills <span>→</span></span>
-              </Link>
-
-              <Link to="/job-analyzer" className="dashboard-tool-card">
-                <div className="dashboard-tool-icon analyzer-tool-icon">↗</div>
-                <span className="dashboard-tool-number">02</span>
-                <h3>Job Analyzer</h3>
-                <p>Analyze job descriptions and understand the skills employers expect.</p>
-                <span className="dashboard-tool-link">Analyze a job <span>→</span></span>
-              </Link>
-
-              <Link to="/roadmap" className="dashboard-tool-card">
-                <div className="dashboard-tool-icon roadmap-tool-icon">▤</div>
-                <span className="dashboard-tool-number">03</span>
-                <h3>Learning Roadmap</h3>
-                <p>Follow structured learning steps and keep track of your progress.</p>
-                <span className="dashboard-tool-link">Open roadmap <span>→</span></span>
-              </Link>
-
-              <Link to="/job-applications" className="dashboard-tool-card">
-                <div className="dashboard-tool-icon application-tool-icon">▣</div>
-                <span className="dashboard-tool-number">04</span>
-                <h3>Job Application Tracker</h3>
-                <p>Manage job applications, update statuses, and organize interview details.</p>
-                <span className="dashboard-tool-link">Track applications <span>→</span></span>
-              </Link>
-
-              <Link to="/cv-generator" className="dashboard-tool-card">
-                <div className="dashboard-tool-icon cv-tool-icon">▧</div>
-                <span className="dashboard-tool-number">05</span>
-                <h3>CV Builder</h3>
-                <p>Create a professional CV that highlights your skills and experience.</p>
-                <span className="dashboard-tool-link">Build my CV <span>→</span></span>
-              </Link>
-
-              <Link to="/profile" className="dashboard-tool-card">
-                <div className="dashboard-tool-icon profile-tool-icon">◎</div>
-                <span className="dashboard-tool-number">06</span>
-                <h3>Career Profile</h3>
-                <p>Keep your education, experience, location, and career goal updated.</p>
-                <span className="dashboard-tool-link">Update profile <span>→</span></span>
-              </Link>
-
-              <Link to="/resume-analyzer" className="dashboard-tool-card">
-                <div className="dashboard-tool-icon resume-tool-icon">▥</div>
-                <span className="dashboard-tool-number">07</span>
-                <h3>Resume Analyzer</h3>
-                <p>Score your resume with AI and get keyword match recommendations.</p>
-                <span className="dashboard-tool-link">Analyze resume <span>→</span></span>
-              </Link>
-
-              <Link to="/interview-preparation" className="dashboard-tool-card">
-                <div className="dashboard-tool-icon interview-tool-icon">◉</div>
-                <span className="dashboard-tool-number">08</span>
-                <h3>Interview Preparation</h3>
-                <p>Practice AI questions tailored to your job role with instant feedback.</p>
-                <span className="dashboard-tool-link">Practice interview <span>→</span></span>
-              </Link>
-            </div>
-          </section>
-
-          {/* Recommended next step */}
-          {!loading && (
-            <section className="dashboard-next-step">
-              <div className="dashboard-next-step-content">
-                <span className="dashboard-eyebrow">
-                  YOUR RECOMMENDED NEXT STEP
-                </span>
-                <h2>{nextAction.title}</h2>
-                <p>{nextAction.description}</p>
-                <Link
-                  to={nextAction.link}
-                  className="dashboard-primary-button"
-                >
-                  {nextAction.label} <span>→</span>
-                </Link>
-              </div>
-
-              <div className="dashboard-next-step-decoration">
-                <span>✦</span>
-                <span>↗</span>
-              </div>
-            </section>
-          )}
-
-          {/* Recent activity */}
-          <section className="dashboard-activity-section">
-            <div className="dashboard-section-heading">
-              <div>
-                <span className="dashboard-eyebrow">YOUR RECENT PROGRESS</span>
-                <h2>Recent Activity</h2>
-                <p>Keep an eye on the work you have completed.</p>
-              </div>
-            </div>
-
-            {activities.length === 0 ? (
-              <div className="dashboard-activity-empty">
-                <div className="dashboard-empty-illustration">✧</div>
-                <h3>Your activity will appear here</h3>
-                <p>
-                  Your job analyses and learning updates will be recorded
-                  here as you use CareerCraft PK.
-                </p>
-                <Link to="/job-analyzer" className="dashboard-card-action">
-                  Analyze your first job →
-                </Link>
-              </div>
-            ) : (
-              <>
-                <div className="dashboard-activity-list">
-                  {visibleActivities.map((activity, index) => (
-                    <article
-                      className="dashboard-activity-item"
-                      key={activity.id || `${activity.type}-${index}`}
-                    >
-                      <div
-                        className="dashboard-activity-marker"
-                        aria-hidden="true"
-                      >
-                        {getActivityIcon(activity.type)}
-                      </div>
-
-                      <div className="dashboard-activity-details">
-                        <div className="dashboard-activity-heading">
-                          <div>
-                            <h3>{getActivityDescription(activity)}</h3>
-                            <p className="dashboard-activity-title">
-                              {activity.title || "Career development"}
-                            </p>
-                          </div>
-
-                          <button
-                            type="button"
-                            className="dashboard-activity-remove"
-                            onClick={() => handleRemoveActivity(activity)}
-                            aria-label={`Remove activity: ${getActivityDescription(activity)}`}
-                            title="Remove this activity"
-                          >
-                            <span aria-hidden="true">×</span>
-                            <span>Remove</span>
-                          </button>
-                        </div>
-
-                        <div className="dashboard-activity-meta">
-                          {activity.company && (
-                            <span>Company: {activity.company}</span>
-                          )}
-
-                          {typeof activity.skillCount === "number" && (
-                            <span>
-                              {activity.skillCount}{" "}
-                              {activity.skillCount === 1 ? "skill" : "skills"}
-                            </span>
-                          )}
-                        </div>
-
-                        <time
-                          className="dashboard-activity-time"
-                          dateTime={activity.timestamp || undefined}
-                          title={
-                            activity.timestamp &&
-                            !Number.isNaN(Date.parse(activity.timestamp))
-                              ? new Date(activity.timestamp).toLocaleString()
-                              : undefined
-                          }
+                      return (
+                        <span
+                          key={skill}
+                          className={isSelected ? "skill-chip skill-chip-selected" : "skill-chip"}
                         >
-                          {formatRelativeTime(activity.timestamp)}
-                        </time>
-                      </div>
-                    </article>
-                  ))}
-                </div>
-
-                {activities.length > INITIAL_ACTIVITY_COUNT && (
-                  <div className="dashboard-activity-actions">
-                    <button
-                      type="button"
-                      className="dashboard-activity-toggle"
-                      onClick={() =>
-                        setShowAllActivities((current) => !current)
-                      }
-                      aria-expanded={showAllActivities}
-                    >
-                      {showAllActivities ? "Show Less ↑" : "Show More ↓"}
-                    </button>
+                          <span>{isSelected ? "✓" : "+"}</span>
+                          {skill}
+                        </span>
+                      );
+                    })}
                   </div>
-                )}
-              </>
-            )}
+
+                  <Link
+                    to={`/skill-gap?career=${careerKey}`}
+                    className="dashboard-card-action"
+                  >
+                    Review skill gaps →
+                  </Link>
+                </>
+              )}
+            </article>
+
+            <article className="dashboard-feature-card dashboard-roadmap-card">
+              <div className="dashboard-feature-heading">
+                <div className="dashboard-feature-icon roadmap-tool-icon">▤</div>
+                <div>
+                  <span className="dashboard-card-label">LEARNING PLAN</span>
+                  <h3>Learning Roadmap</h3>
+                </div>
+              </div>
+
+              {!latestRoadmap ? (
+                <>
+                  <div className="dashboard-empty-illustration">✧</div>
+                  <h4>Your roadmap is waiting</h4>
+                  <p>
+                    Analyze a job description to identify the skills you need
+                    and start building your learning plan.
+                  </p>
+                  <Link to="/job-analyzer" className="dashboard-card-action">
+                    Create a roadmap →
+                  </Link>
+                </>
+              ) : (
+                <>
+                  <span className="dashboard-roadmap-role">{roadmapTitle}</span>
+
+                  {roadmapCompany && (
+                    <p className="dashboard-roadmap-company">
+                      Company: {roadmapCompany}
+                    </p>
+                  )}
+
+                  <div className="dashboard-feature-metric">
+                    <strong>{completedRoadmapCount}</strong>
+                    <span>
+                      {roadmapTotal !== null
+                        ? `of ${roadmapTotal} steps completed`
+                        : "completed steps recorded"}
+                    </span>
+                  </div>
+
+                  {roadmapPercentage !== null ? (
+                    <>
+                      <ProgressBar
+                        percentage={roadmapPercentage}
+                        label="Learning roadmap completion"
+                      />
+                      <div className="dashboard-progress-caption">
+                        <span>Roadmap completion</span>
+                        <strong>{roadmapPercentage}%</strong>
+                      </div>
+                    </>
+                  ) : (
+                    <p className="dashboard-roadmap-note">
+                      Total roadmap steps are currently unavailable.
+                    </p>
+                  )}
+
+                  <Link to="/roadmap" className="dashboard-card-action">
+                    Continue learning →
+                  </Link>
+                </>
+              )}
+            </article>
+          </div>
+        </section>
+
+        {/* Career tools */}
+        <section className="dashboard-main-section">
+          <div className="dashboard-section-heading">
+            <div>
+              <span className="dashboard-eyebrow">TOOLS FOR YOUR FUTURE</span>
+              <h2>Your Career Workspace</h2>
+              <p>Everything you need to prepare for your next opportunity.</p>
+            </div>
+          </div>
+
+          <div className="dashboard-tools-grid">
+            <Link to="/skill-gap" className="dashboard-tool-card">
+              <div className="dashboard-tool-icon skill-tool-icon">✳</div>
+              <span className="dashboard-tool-number">01</span>
+              <h3>Skill Gap Analysis</h3>
+              <p>Discover the skills you already have and identify what you need to improve.</p>
+              <span className="dashboard-tool-link">Explore skills <span>→</span></span>
+            </Link>
+
+            <Link to="/job-analyzer" className="dashboard-tool-card">
+              <div className="dashboard-tool-icon analyzer-tool-icon">↗</div>
+              <span className="dashboard-tool-number">02</span>
+              <h3>Job Analyzer</h3>
+              <p>Analyze job descriptions and understand the skills employers expect.</p>
+              <span className="dashboard-tool-link">Analyze a job <span>→</span></span>
+            </Link>
+
+            <Link to="/roadmap" className="dashboard-tool-card">
+              <div className="dashboard-tool-icon roadmap-tool-icon">▤</div>
+              <span className="dashboard-tool-number">03</span>
+              <h3>Learning Roadmap</h3>
+              <p>Follow structured learning steps and keep track of your progress.</p>
+              <span className="dashboard-tool-link">Open roadmap <span>→</span></span>
+            </Link>
+
+            <Link to="/job-applications" className="dashboard-tool-card">
+              <div className="dashboard-tool-icon application-tool-icon">▣</div>
+              <span className="dashboard-tool-number">04</span>
+              <h3>Job Application Tracker</h3>
+              <p>Manage job applications, update statuses, and organize interview details.</p>
+              <span className="dashboard-tool-link">Track applications <span>→</span></span>
+            </Link>
+
+            <Link to="/cv-generator" className="dashboard-tool-card">
+              <div className="dashboard-tool-icon cv-tool-icon">▧</div>
+              <span className="dashboard-tool-number">05</span>
+              <h3>CV Builder</h3>
+              <p>Create a professional CV that highlights your skills and experience.</p>
+              <span className="dashboard-tool-link">Build my CV <span>→</span></span>
+            </Link>
+
+            <Link to="/profile" className="dashboard-tool-card">
+              <div className="dashboard-tool-icon profile-tool-icon">◎</div>
+              <span className="dashboard-tool-number">06</span>
+              <h3>Career Profile</h3>
+              <p>Keep your education, experience, location, and career goal updated.</p>
+              <span className="dashboard-tool-link">Update profile <span>→</span></span>
+            </Link>
+
+            <Link to="/resume-analyzer" className="dashboard-tool-card">
+              <div className="dashboard-tool-icon resume-tool-icon">▥</div>
+              <span className="dashboard-tool-number">07</span>
+              <h3>Resume Analyzer</h3>
+              <p>Score your resume with AI and get keyword match recommendations.</p>
+              <span className="dashboard-tool-link">Analyze resume <span>→</span></span>
+            </Link>
+
+            <Link to="/interview-preparation" className="dashboard-tool-card">
+              <div className="dashboard-tool-icon interview-tool-icon">◉</div>
+              <span className="dashboard-tool-number">08</span>
+              <h3>Interview Preparation</h3>
+              <p>Practice AI questions tailored to your job role with instant feedback.</p>
+              <span className="dashboard-tool-link">Practice interview <span>→</span></span>
+            </Link>
+          </div>
+        </section>
+
+        {/* Recommended next step */}
+        {!loading && (
+          <section className="dashboard-next-step">
+            <div className="dashboard-next-step-content">
+              <span className="dashboard-eyebrow">
+                YOUR RECOMMENDED NEXT STEP
+              </span>
+              <h2>{nextAction.title}</h2>
+              <p>{nextAction.description}</p>
+              <Link to={nextAction.link} className="dashboard-primary-button">
+                {nextAction.label} <span>→</span>
+              </Link>
+            </div>
+
+            <div className="dashboard-next-step-decoration">
+              <span>✦</span>
+              <span>↗</span>
+            </div>
           </section>
-        </div>
-      </main>
-    </>
+        )}
+
+        {/* Recent activity */}
+        <section className="dashboard-activity-section">
+          <div className="dashboard-section-heading">
+            <div>
+              <span className="dashboard-eyebrow">YOUR RECENT PROGRESS</span>
+              <h2>Recent Activity</h2>
+              <p>Keep an eye on the work you have completed.</p>
+            </div>
+          </div>
+
+          {activities.length === 0 ? (
+            <div className="dashboard-activity-empty">
+              <div className="dashboard-empty-illustration">✧</div>
+              <h3>Your activity will appear here</h3>
+              <p>
+                Your job analyses and learning updates will be recorded here
+                as you use CareerCraft PK.
+              </p>
+              <Link to="/job-analyzer" className="dashboard-card-action">
+                Analyze your first job →
+              </Link>
+            </div>
+          ) : (
+            <>
+              <div className="dashboard-activity-list">
+                {visibleActivities.map((activity, index) => (
+                  <article
+                    className="dashboard-activity-item"
+                    key={activity.id || `${activity.type}-${index}`}
+                  >
+                    <div className="dashboard-activity-marker" aria-hidden="true">
+                      {getActivityIcon(activity.type)}
+                    </div>
+
+                    <div className="dashboard-activity-details">
+                      <div className="dashboard-activity-heading">
+                        <div>
+                          <h3>{getActivityDescription(activity)}</h3>
+                          <p className="dashboard-activity-title">
+                            {activity.title || "Career development"}
+                          </p>
+                        </div>
+
+                        <button
+                          type="button"
+                          className="dashboard-activity-remove"
+                          onClick={() => handleRemoveActivity(activity)}
+                          aria-label={`Remove activity: ${getActivityDescription(activity)}`}
+                          title="Remove this activity"
+                        >
+                          <span aria-hidden="true">×</span>
+                          <span>Remove</span>
+                        </button>
+                      </div>
+
+                      <div className="dashboard-activity-meta">
+                        {activity.company && (
+                          <span>Company: {activity.company}</span>
+                        )}
+
+                        {typeof activity.skillCount === "number" && (
+                          <span>
+                            {activity.skillCount}{" "}
+                            {activity.skillCount === 1 ? "skill" : "skills"}
+                          </span>
+                        )}
+                      </div>
+
+                      <time
+                        className="dashboard-activity-time"
+                        dateTime={activity.timestamp || undefined}
+                        title={
+                          activity.timestamp &&
+                          !Number.isNaN(Date.parse(activity.timestamp))
+                            ? new Date(activity.timestamp).toLocaleString()
+                            : undefined
+                        }
+                      >
+                        {formatRelativeTime(activity.timestamp)}
+                      </time>
+                    </div>
+                  </article>
+                ))}
+              </div>
+
+              {activities.length > INITIAL_ACTIVITY_COUNT && (
+                <div className="dashboard-activity-actions">
+                  <button
+                    type="button"
+                    className="dashboard-activity-toggle"
+                    onClick={() =>
+                      setShowAllActivities((current) => !current)
+                    }
+                    aria-expanded={showAllActivities}
+                  >
+                    {showAllActivities ? "Show Less ↑" : "Show More ↓"}
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </section>
+      </div>
+    </main>
   );
 }
 

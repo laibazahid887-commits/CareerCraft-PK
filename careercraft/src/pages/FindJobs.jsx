@@ -15,36 +15,130 @@ function FindJobs() {
   const [jobs, setJobs] = useState([]);
   const [search, setSearch] = useState("");
   const [source, setSource] = useState("all");
+
+  const [page, setPage] = useState(1);
+  const [remoteCursor, setRemoteCursor] = useState(null);
+  const [remoteCursorHistory, setRemoteCursorHistory] = useState([]);
+
+  const [pagination, setPagination] = useState(null);
+  const [remotePagination, setRemotePagination] = useState(null);
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [pagination, setPagination] = useState(null);
 
   const loadJobs = useCallback(async () => {
     setLoading(true);
     setError("");
 
     try {
-      const response = await getJobs({ source, search });
+      const response = await getJobs({
+        page,
+        source,
+        search,
+        remoteCursor,
+      });
 
       setJobs(Array.isArray(response?.jobs) ? response.jobs : []);
       setPagination(response?.pagination || null);
+      setRemotePagination(
+        response?.paginationBySource?.remote || null
+      );
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
       setLoading(false);
     }
-  }, [source, search]);
+  }, [page, source, search, remoteCursor]);
 
   useEffect(() => {
     loadJobs();
   }, [loadJobs]);
+
+  function resetPagination() {
+    setPage(1);
+    setRemoteCursor(null);
+    setRemoteCursorHistory([]);
+  }
+
+  function handleSearchChange(event) {
+    setSearch(event.target.value);
+    resetPagination();
+  }
+
+  function handleSourceChange(newSource) {
+    setSource(newSource);
+    resetPagination();
+  }
+
+  function handleNextPage() {
+    const hasPakistanNext =
+      pagination && page < pagination.lastPage;
+
+    const nextRemoteCursor = remotePagination?.nextCursor;
+
+    if (source === "pakistan") {
+      if (hasPakistanNext) {
+        setPage((current) => current + 1);
+      }
+      return;
+    }
+
+    if (source === "remote") {
+      if (nextRemoteCursor) {
+        setRemoteCursorHistory((history) => [
+          ...history,
+          remoteCursor,
+        ]);
+
+        setRemoteCursor(nextRemoteCursor);
+        setPage((current) => current + 1);
+      }
+      return;
+    }
+
+    if (source === "all") {
+      if (hasPakistanNext || nextRemoteCursor) {
+        if (nextRemoteCursor) {
+          setRemoteCursorHistory((history) => [
+            ...history,
+            remoteCursor,
+          ]);
+
+          setRemoteCursor(nextRemoteCursor);
+        }
+
+        setPage((current) => current + 1);
+      }
+    }
+  }
+
+  function handlePreviousPage() {
+    if (page <= 1) return;
+
+    if (source === "remote" || source === "all") {
+      if (remoteCursorHistory.length > 0) {
+        const previousCursor =
+          remoteCursorHistory[remoteCursorHistory.length - 1];
+
+        setRemoteCursor(previousCursor);
+
+        setRemoteCursorHistory((history) =>
+          history.slice(0, -1)
+        );
+      }
+    }
+
+    setPage((current) => current - 1);
+  }
 
   function formatDate(value) {
     if (!value) return "Date unavailable";
 
     const date = new Date(value);
 
-    if (Number.isNaN(date.getTime())) return "Date unavailable";
+    if (Number.isNaN(date.getTime())) {
+      return "Date unavailable";
+    }
 
     return date.toLocaleDateString(undefined, {
       day: "numeric",
@@ -52,6 +146,16 @@ function FindJobs() {
       year: "numeric",
     });
   }
+
+  const canGoNext =
+    source === "pakistan"
+      ? Boolean(pagination && page < pagination.lastPage)
+      : source === "remote"
+        ? Boolean(remotePagination?.nextCursor)
+        : Boolean(
+            (pagination && page < pagination.lastPage) ||
+            remotePagination?.nextCursor
+          );
 
   return (
     <main className="find-jobs-page">
@@ -76,7 +180,7 @@ function FindJobs() {
               type="search"
               placeholder="Search job title, company or location..."
               value={search}
-              onChange={(event) => setSearch(event.target.value)}
+              onChange={handleSearchChange}
             />
 
             <button
@@ -92,7 +196,7 @@ function FindJobs() {
             <button
               type="button"
               className={source === "all" ? "active" : ""}
-              onClick={() => setSource("all")}
+              onClick={() => handleSourceChange("all")}
             >
               All Jobs
             </button>
@@ -100,7 +204,7 @@ function FindJobs() {
             <button
               type="button"
               className={source === "pakistan" ? "active" : ""}
-              onClick={() => setSource("pakistan")}
+              onClick={() => handleSourceChange("pakistan")}
             >
               Pakistan
             </button>
@@ -108,9 +212,9 @@ function FindJobs() {
             <button
               type="button"
               className={source === "remote" ? "active" : ""}
-              onClick={() => setSource("remote")}
+              onClick={() => handleSourceChange("remote")}
             >
-              Remote Worldwide
+              Remote Jobs
             </button>
           </div>
         </section>
@@ -143,7 +247,9 @@ function FindJobs() {
           ) : !error && jobs.length === 0 ? (
             <div className="find-jobs-message">
               <h3>No jobs found</h3>
-              <p>Try another search term or select a different filter.</p>
+              <p>
+                Try another search term or select a different filter.
+              </p>
             </div>
           ) : (
             <div className="find-jobs-grid">
@@ -169,7 +275,9 @@ function FindJobs() {
                   </p>
 
                   <div className="find-job-details">
-                    <span>📍 {job.location || "Location not specified"}</span>
+                    <span>
+                      📍 {job.location || "Location not specified"}
+                    </span>
 
                     {job.employmentType && (
                       <span>💼 {job.employmentType}</span>
@@ -225,11 +333,34 @@ function FindJobs() {
             </div>
           )}
 
-          {!loading && pagination && source !== "remote" && (
-            <p className="find-jobs-pagination-info">
-              Pakistan jobs: Page {pagination.currentPage} of{" "}
-              {pagination.lastPage}
-            </p>
+          {!loading && !error && (
+            <div className="find-jobs-pagination">
+              <button
+                type="button"
+                onClick={handlePreviousPage}
+                disabled={page <= 1}
+              >
+                ← Previous
+              </button>
+
+              <span>
+                Page {page}
+                {source === "pakistan" && pagination
+                  ? ` of ${pagination.lastPage}`
+                  : ""}
+                {source === "remote" && remotePagination?.total
+                  ? ` · ${remotePagination.total.toLocaleString()} remote jobs`
+                  : ""}
+              </span>
+
+              <button
+                type="button"
+                onClick={handleNextPage}
+                disabled={!canGoNext}
+              >
+                Next →
+              </button>
+            </div>
           )}
         </section>
       </div>

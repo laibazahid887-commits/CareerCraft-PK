@@ -1215,3 +1215,9 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Job Application Overview */
+.dashboard-application-grid {
+  margin-top: 0;
+  margin-bottom: 0;
+}

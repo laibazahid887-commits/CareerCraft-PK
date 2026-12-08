@@ -103,9 +103,16 @@ async function fetchFromSkillzDunya(page = 1, limit = DEFAULT_LIMIT) {
   }
 }
 
-async function fetchFromHimalayas() {
+async function fetchFromHimalayas(cursor = null) {
   try {
-    const response = await fetch(`${HIMALAYAS_API}?limit=${DEFAULT_LIMIT}`);
+    const url = new URL(HIMALAYAS_API);
+    url.searchParams.set("limit", DEFAULT_LIMIT);
+
+    if (cursor) {
+      url.searchParams.set("cursor", cursor);
+    }
+
+    const response = await fetch(url);
 
     if (!response.ok) {
       throw new Error(`API returned status ${response.status}`);
@@ -123,7 +130,10 @@ async function fetchFromHimalayas() {
     return {
       source: "Himalayas",
       jobs,
-      pagination: null,
+      pagination: {
+        nextCursor: data.nextCursor || null,
+        total: data.totalCount || 0,
+      },
     };
   } catch (error) {
     console.error("Himalayas error:", error.message);
@@ -137,20 +147,26 @@ async function fetchFromHimalayas() {
   }
 }
 
-async function getAllJobs({ pakistanPage = 1 } = {}) {
+async function getAllJobs({
+  pakistanPage = 1,
+  remoteCursor = null,
+} = {}) {
   const results = await Promise.all([
     fetchFromSkillzDunya(pakistanPage),
-    fetchFromHimalayas(),
+    fetchFromHimalayas(remoteCursor),
   ]);
 
   return {
     jobs: results.flatMap((result) => result.jobs),
+
     sources: results.map((result) => ({
       source: result.source,
       count: result.jobs.length,
       error: result.error || null,
     })),
+
     pakistanPagination: results[0].pagination,
+    remotePagination: results[1].pagination,
   };
 }
 
