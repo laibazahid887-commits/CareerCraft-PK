@@ -55,6 +55,25 @@ app.use(
 
 app.use(express.json());
 
+const routes = {
+  userRoutes,
+  profileRoutes,
+  jobApplicationRoutes,
+  resumeRoutes,
+  interviewRoutes,
+  portfolioRoutes,
+  jobSearchRoutes,
+};
+
+for (const [name, route] of Object.entries(routes)) {
+  console.log(
+    `[ROUTE CHECK] ${name}:`,
+    typeof route,
+    "| use:",
+    typeof route?.use
+  );
+}
+
 app.use("/api/users", userRoutes);
 app.use("/api/profile", profileRoutes);
 app.use("/api/job-applications", jobApplicationRoutes);
