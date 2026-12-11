@@ -1,6 +1,5 @@
 
-const { extractResumeText } = require("../services/resumeparser");
-
+const { extractResumeText } = require("../services/resumeParser");
 const {
   analyzeResume,
   validateResumeContent,
