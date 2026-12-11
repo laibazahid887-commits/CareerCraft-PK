@@ -66,12 +66,16 @@ const routes = {
 };
 
 for (const [name, route] of Object.entries(routes)) {
-  console.log(
-    `[ROUTE CHECK] ${name}:`,
-    typeof route,
-    "| use:",
-    typeof route?.use
-  );
+ console.log(
+  `[ROUTE CHECK] ${name}:`,
+  typeof route,
+  "| keys:",
+  Object.keys(route || {}),
+  "| default:",
+  typeof route?.default,
+  "| default.use:",
+  typeof route?.default?.use
+);
 }
 
 app.use("/api/users", userRoutes);
